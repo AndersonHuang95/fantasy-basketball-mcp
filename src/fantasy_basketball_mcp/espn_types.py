@@ -72,6 +72,7 @@ class EspnSettings(Protocol):
 
 
 class EspnLeague(Protocol):
+    espn_request: Any  # for endpoints espn-api has no method for
     teams: Sequence[EspnTeam]
     settings: EspnSettings
     pro_schedule: ProSchedule

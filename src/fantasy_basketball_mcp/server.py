@@ -17,7 +17,15 @@ from mcp.server.fastmcp import FastMCP
 from mcp.types import ToolAnnotations
 from pydantic import Field
 
-from .analysis import analyze_trade, category_profile, forecast_matchup, make_builder, require_category_league
+from .analysis import (
+    WAIVERS_UNKNOWN,
+    analyze_trade,
+    category_profile,
+    forecast_matchup,
+    make_builder,
+    pickup_status,
+    require_category_league,
+)
 from .config import SETUP_HINT
 from .constants import COUNTING_CATS, NON_STARTING_SLOTS, RATIO_CATS, WINDOW_SUFFIX, Position, StatWindow
 from .espn import LeagueCache, LeagueData
@@ -55,6 +63,8 @@ mcp = FastMCP(
         "- Weekly outlook or 'will I win': project_matchup.\n"
         "- Any trade question: evaluate_trade, which models BOTH teams. Report both sides, and do not judge a "
         "trade by adding up z-scores.\n"
+        "- Who to add: get_free_agents. Players under on_waivers cannot be added yet; always give the clear date "
+        "and say that a claim can fail.\n"
         "- z_scores are per game and league-relative (0 = average rostered player, positive helps, TO already "
         "flipped).\n"
         "Results list their assumptions, mostly about injuries. ESPN's return dates are the earliest plausible "
@@ -299,23 +309,32 @@ def get_free_agents(
     pool_size: Annotated[
         int, Field(ge=10, le=200, description="How many of the most-owned free agents to fetch and rank.")
     ] = 75,
-    limit: Annotated[int, Field(ge=1, le=50, description="How many ranked players to return.")] = 20,
+    limit: Annotated[
+        int, Field(ge=1, le=50, description="How many ranked players to return in each list.")
+    ] = 20,
 ) -> dict[str, Any]:
-    """Free agents and waiver players ranked by recent production rather than ownership.
+    """Players to add, ranked by recent production rather than ownership.
 
-    To compare z-scores with get_team_roster, request the same stat_window in both: the defaults differ.
+    free_agents can be added right away. on_waivers cannot: each shows when they clear, and a claim may
+    lose to another team. Never suggest a waiver player without that caveat, and for this week's matchup
+    skip anyone with no usable games. usable_games_this_matchup counts games not yet started, after any
+    waiver and injury return date. To compare z-scores with get_team_roster, use the same stat_window.
     """
     data = _cache.get()
-    baseline = _league_baseline(data, stat_window)
-    free_agents = data.league.free_agents(size=pool_size, position=position)
+    builder = make_builder(data, stat_window)
+    pool = data.league.free_agents(size=pool_size, position=position)
     ranked = sorted(
-        (_player_summary(p, stat_window, baseline) for p in free_agents), key=_by_value, reverse=True
+        (_player_summary(p, stat_window, builder.baseline) | pickup_status(p, builder) for p in pool),
+        key=_by_value,
+        reverse=True,
     )
     return {
         "stat_window": stat_window,
         "position_filter": position,
-        "pool_size_searched": len(free_agents),
-        "free_agents": ranked[:limit],
+        "pool_size_searched": len(pool),
+        "free_agents": [p for p in ranked if "waivers" not in p][:limit],
+        "on_waivers": [p for p in ranked if "waivers" in p][:limit],
+        **({} if data.waivers is not None else {"warning": WAIVERS_UNKNOWN}),
     }
 
 
@@ -352,6 +371,9 @@ def get_player(
         "injury_status": player.injuryStatus,
         "earliest_return_date": str(report.return_date) if report else None,
         "injury_comment": report.comment if report else None,
+        **(
+            {"waivers": w} if (w := pickup_status(player, make_builder(data, "blend")).get("waivers")) else {}
+        ),
         "windows": windows,
         "news": [
             {

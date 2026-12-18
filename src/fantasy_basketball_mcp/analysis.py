@@ -24,6 +24,7 @@ from .trade import SideResult, evaluate_two_sided, verdict
 from .valuation import build_baseline
 
 PROFILE_DAYS = 7
+WAIVERS_UNKNOWN = "ESPN's waiver status was unavailable, so any free agent named here may be on waivers."
 
 
 def require_category_league(data: LeagueData) -> None:
@@ -245,6 +246,37 @@ def _player_games(players: Sequence[PlayerOutlook], projection: TeamProjection) 
 
 
 # --------------------------------------------------------------------------- #
+# Pickups                                                                     #
+# --------------------------------------------------------------------------- #
+
+
+def pickup_status(player: EspnPlayer, builder: OutlookBuilder) -> dict[str, Any]:
+    """Whether a player can be added now, and how many games they could play this matchup."""
+    data = builder.data
+    outlook, _ = builder.build(player)
+    try:
+        days = data.calendar.days_in_matchup(data.league.currentMatchupPeriod)
+    except ValueError:  # the season is over
+        days = ()
+    games: int | None = sum(outlook.can_play(d) for d in days)
+    waiver = (data.waivers or {}).get(player.playerId)
+    if waiver is None:
+        return {"usable_games_this_matchup": games}
+    if waiver.clears_at is None:
+        return {
+            "usable_games_this_matchup": None,
+            "waivers": {"clears": None, "caveat": "On waivers; ESPN gave no clear date. Check ESPN first."},
+        }
+    caveat = f"On waivers until {waiver.clears_at:%a %b %d, %I:%M %p} ET. Needs a claim, which another team may win."
+    if not games:
+        caveat += " Cannot help in this matchup."
+    return {
+        "usable_games_this_matchup": games,
+        "waivers": {"clears": waiver.clears_at.isoformat(), "caveat": caveat},
+    }
+
+
+# --------------------------------------------------------------------------- #
 # Trades                                                                      #
 # --------------------------------------------------------------------------- #
 
@@ -311,10 +343,11 @@ def analyze_trade(
         if not any(by_id[player.playerId].components.values()):
             raise ValueError(f"No stats for {player.name}; try stat_window='season' or 'projected'.")
 
-    # Only healthy free agents are realistic pickups for an empty spot.
+    # Only healthy players who can be added today are realistic pickups for an empty
+    # spot; a waiver claim can lose to another team.
     pool = [
         o
-        for o, _ in map(builder.build, free_agents)
+        for o, _ in map(builder.build, (p for p in free_agents if p.playerId not in (data.waivers or {})))
         if o.available_from <= builder.today and not o.missed_games
     ]
     pool = [replace(p, on_ir=False) for p in pool]
@@ -351,6 +384,7 @@ def analyze_trade(
         "basis": (
             "Average chance of winning a typical week against every team outside the deal, from tomorrow to the "
             "end of the season, with the best legal daily lineup. Ties count as half a win."
+            + ("" if data.waivers is not None else f" {WAIVERS_UNKNOWN}")
         ),
         "stat_window": window,
         "my_team": {"name": team.team_name, **_side_report(mine, data.categories)},

@@ -24,6 +24,7 @@ from .constants import (
 from .espn_types import EspnLeague, ProSchedule
 from .injuries import InjuryReport, fetch_injuries
 from .season import MatchupPeriod, ScoringPeriod, SeasonCalendar
+from .waivers import Waiver, fetch_waivers
 
 log = logging.getLogger("fantasy-basketball-mcp")
 
@@ -49,6 +50,7 @@ class LeagueData:
     unsupported_categories: tuple[str, ...]
     calendar: SeasonCalendar
     injuries: Mapping[int, InjuryReport] | None = None  # by player id; None if unavailable
+    waivers: Mapping[int, Waiver] | None = None  # by player id; None if unavailable
 
 
 def fetch_league(config: Config) -> LeagueData:
@@ -73,7 +75,7 @@ def fetch_league(config: Config) -> LeagueData:
     except requests.RequestException as exc:
         raise LeagueError("Could not reach ESPN. Check your connection and try again.") from exc
     try:
-        return build_league_data(league, config, raw["settings"], fetch_injuries())
+        return build_league_data(league, config, raw["settings"], fetch_injuries(), fetch_waivers(league))
     except ValueError as exc:
         raise LeagueError(str(exc)) from exc
 
@@ -83,6 +85,7 @@ def build_league_data(
     config: Config,
     settings: Mapping[str, Any],
     injuries: Mapping[int, InjuryReport] | None = None,
+    waivers: Mapping[int, Waiver] | None = None,
 ) -> LeagueData:
     counts = {
         POSITION_MAP.get(int(slot), ""): int(count)
@@ -108,6 +111,7 @@ def build_league_data(
             league.finalScoringPeriod,
         ),
         injuries=injuries,
+        waivers=waivers,
     )
 
 

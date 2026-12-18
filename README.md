@@ -28,7 +28,7 @@ keychain, not in a config file.
 | `project_matchup` | Win probability for this week or a future one, overall and per category, with a range and a confidence level. Starts from the live score. |
 | `evaluate_trade` | **Experimental.** How a trade changes **both** teams' weekly win probability for the rest of the season. |
 | `get_team_roster` | Player stats, z-scores and injuries, plus projected category strengths ranked against the league. |
-| `get_free_agents` | Available players ranked by recent production instead of ownership. |
+| `get_free_agents` | Who to add, ranked by recent production. Players on waivers are listed apart, with the date they clear and the games left after it. |
 | `get_matchup` | Live or final category score. |
 | `get_player` | One player across season, last 7/15/30 days and projection, with news. |
 | `get_league_overview`, `get_standings`, `get_recent_activity` | League settings, records and transactions. |
@@ -51,7 +51,7 @@ bench, and categories you already win easily. This server models the week instea
    answers is the range, and its width sets the confidence level. Confidence is about the number, not the team.
 
 **Trades** run the same model on every roster in the league, before and after the deal. A team that ends up over the
-roster limit drops its least valuable player, and an open spot is filled by the best healthy free agent. Both versions
+roster limit drops its least valuable player, and an open spot is filled by the best healthy free agent who is not on waivers. Both versions
 of a team share the same random draws, so the difference mostly reflects the trade rather than simulation noise.
 
 Return dates come from ESPN's public injury report, which tends to be optimistic. They are returned with every result

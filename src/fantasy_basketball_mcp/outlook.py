@@ -144,13 +144,20 @@ class OutlookBuilder:
         )
 
     def _upcoming_games(self, player: EspnPlayer) -> frozenset[ScoringPeriod]:
-        """Periods with a game that has not tipped off; earlier ones are already scored."""
+        """Periods with a game that has not tipped off; earlier ones are already scored.
+
+        For a player on waivers, only games after they clear count.
+        """
         by_period = self.data.league.pro_schedule.get(_pro_team_id(player), {})
-        now_ms = self.now.timestamp() * 1000
+        waiver = (self.data.waivers or {}).get(player.playerId)
+        if waiver and waiver.clears_at is None:
+            return frozenset()  # no date, so do not promise any games
+        start = max(self.now, waiver.clears_at) if waiver and waiver.clears_at else self.now
+        start_ms = start.timestamp() * 1000
         return frozenset(
             ScoringPeriod(int(period))
             for period, games in by_period.items()
-            if any(g["date"] > now_ms for g in games)
+            if any(g["date"] > start_ms for g in games)
         )
 
 

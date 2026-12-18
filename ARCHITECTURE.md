@@ -9,6 +9,7 @@ An MCP server that reads an ESPN league, projects each team's week, and simulate
 | What tools can the LLM call? | `server.py` |
 | How is a tool's answer put together? | `analysis.py` |
 | When is an injured player back? Who has games left? | `outlook.py`, using ESPN's report from `injuries.py` |
+| Who is on waivers, and until when? | `waivers.py` |
 | Who starts each day, and what do they produce? | `lineup.py`, `projection.py` |
 | How likely is a player to sit out? | `attendance.py` |
 | How does that become a win probability and a range? | `simulation.py` |
@@ -61,6 +62,7 @@ server.evaluate_trade
 - Before/after comparisons need the same seed, or you measure luck.
 - Weekly forecasts start today; trades start tomorrow.
 - Players on injured reserve are left out of weekly forecasts but count in trades once they are due back.
+- espn-api's `free_agents` includes players on waivers without saying so. Check `LeagueData.waivers`.
 - If a tool guesses (say, an injury return date), include the guess in the result. The LLM can then check it and call
   again with a correction.
 - Passing tests do not mean better predictions. The settings in `constants.py` were measured on past seasons and the
