@@ -1,0 +1,118 @@
+"""Tools as an MCP client sees them."""
+
+import json
+from importlib.metadata import version
+from pathlib import Path
+
+import pytest
+import requests
+from espn_api.requests.espn_requests import ESPNAccessDenied, ESPNInvalidLeague
+from mcp.shared.memory import create_connected_server_and_client_session as connect
+
+from fantasy_basketball_mcp import espn, server
+from fantasy_basketball_mcp.config import Config
+from fantasy_basketball_mcp.espn import LeagueCache, LeagueError, fetch_league
+
+
+@pytest.fixture
+def anyio_backend():
+    return "asyncio"
+
+
+@pytest.fixture(autouse=True)
+def cached(monkeypatch, data):
+    monkeypatch.setattr(server._cache, "get", lambda: data)
+
+
+async def call(tool, **arguments):
+    async with connect(server.mcp._mcp_server) as client:
+        result = await client.call_tool(tool, arguments)
+        text = result.content[0].text
+        return text if result.isError else json.loads(text)
+
+
+@pytest.mark.anyio
+async def test_every_tool_is_read_only_and_documented():
+    async with connect(server.mcp._mcp_server) as client:
+        tools = (await client.list_tools()).tools
+    assert {"project_matchup", "evaluate_trade", "get_team_roster"} <= {t.name for t in tools}
+    assert all(t.annotations.readOnlyHint and t.description for t in tools)
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("tool", "arguments", "key"),
+    [
+        ("get_league_overview", {}, "starting_slots"),
+        ("get_standings", {}, "standings"),
+        ("get_team_roster", {"team_id": 2}, "category_profile"),
+        ("get_matchup", {}, "categories"),
+        ("project_matchup", {}, "win_probability"),
+        ("get_free_agents", {"limit": 3}, "free_agents"),
+        ("get_player", {"name": "player 100"}, "windows"),
+        ("get_recent_activity", {}, "activity"),
+        ("evaluate_trade", {"give": ["Player 103"], "receive": ["Player 200"]}, "verdict"),
+    ],
+)
+async def test_tools_return_data(tool, arguments, key):
+    result = await call(tool, **arguments)
+    assert isinstance(result, dict), result
+    assert result[key]
+
+
+@pytest.mark.anyio
+async def test_bad_input_is_explained():
+    assert "Valid teams" in await call("get_team_roster", team_id=77)
+    assert "No NBA player" in await call("get_player", name="Nobody Here")
+
+
+@pytest.mark.anyio
+async def test_network_failure_is_explained(monkeypatch, league):
+    def offline(*_, **__):
+        raise requests.ConnectionError("secret-url")
+
+    monkeypatch.setattr(league, "scoreboard", offline)
+    message = await call("get_matchup")
+    assert "Could not reach ESPN" in message
+    assert "secret-url" not in message
+
+
+@pytest.mark.parametrize(
+    ("error", "message"),
+    [
+        (ESPNAccessDenied("x"), "private"),
+        (ESPNInvalidLeague("x"), "no league"),
+        (requests.Timeout("x"), "Could not reach"),
+    ],
+)
+def test_fetch_errors_are_translated(monkeypatch, error, message):
+    def fail(**_):
+        raise error
+
+    monkeypatch.setattr(espn, "League", fail)
+    with pytest.raises(LeagueError, match=message):
+        fetch_league(Config(league_id=1, year=2027))
+
+
+def test_cache_expires_and_then_rereads_config(monkeypatch):
+    fetched = []
+    monkeypatch.setattr(espn, "fetch_league", lambda cfg: fetched.append(cfg) or cfg)
+    monkeypatch.setenv("ESPN_LEAGUE_ID", "1")
+    cache = LeagueCache()
+    cache.get()
+    cache.get()
+    assert len(fetched) == 1
+    monkeypatch.setenv("ESPN_LEAGUE_ID", "2")
+    monkeypatch.setattr(espn.time, "monotonic", lambda: float("inf"))
+    cache.get()
+    assert len(fetched) == 2
+
+
+@pytest.mark.anyio
+async def test_the_same_version_is_reported_everywhere():
+    """PyPI and the MCP registry reject or mislabel a release when these differ."""
+    listing = json.loads((Path(__file__).parents[1] / "server.json").read_text(encoding="utf-8"))
+    async with connect(server.mcp._mcp_server) as client:
+        reported = (await client.initialize()).serverInfo.version
+    packages = [p["version"] for p in listing["packages"]]
+    assert {reported, listing["version"], *packages} == {version("fantasy-basketball-mcp")}

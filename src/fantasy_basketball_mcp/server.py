@@ -1,0 +1,403 @@
+"""MCP tools (read-only) over an ESPN fantasy basketball league.
+
+stdout is the protocol channel under stdio transport, so nothing here may
+print; diagnostics go to stderr through ``logging``.
+"""
+
+import asyncio
+import datetime as dt
+import functools
+from collections.abc import Callable, Mapping
+from importlib.metadata import version
+from typing import Annotated, Any
+
+import requests
+from espn_api.requests.espn_requests import ESPNAccessDenied, ESPNUnknownError
+from mcp.server.fastmcp import FastMCP
+from mcp.types import ToolAnnotations
+from pydantic import Field
+
+from .analysis import analyze_trade, category_profile, forecast_matchup, make_builder, require_category_league
+from .config import SETUP_HINT
+from .constants import COUNTING_CATS, NON_STARTING_SLOTS, RATIO_CATS, WINDOW_SUFFIX, Position, StatWindow
+from .espn import LeagueCache, LeagueData
+from .espn_types import EspnPlayer, EspnTeam
+from .season import MatchupPeriod
+from .valuation import Baseline, build_baseline, games_played, per_game
+
+TeamIdArg = Annotated[
+    int | None, Field(description="ESPN team id (see get_league_overview). Defaults to the user's own team.")
+]
+WindowArg = Annotated[
+    StatWindow,
+    Field(
+        description=(
+            "Per-game stats to use: season, last_7/15/30 days, ESPN's projection, or blend, which mixes "
+            "season, projection and last 30 days and predicted past weeks best."
+        )
+    ),
+]
+ReturnDatesArg = Annotated[
+    dict[str, str] | None,
+    Field(
+        description=(
+            "Injury news that overrides ESPN: full player name -> first date available (YYYY-MM-DD). "
+            "Use it when the returned assumptions are out of date."
+        )
+    ),
+]
+
+mcp = FastMCP(
+    "fantasy-basketball",
+    instructions=(
+        "Read-only access to an ESPN fantasy basketball league (head-to-head categories). Start with "
+        "get_league_overview to learn team ids.\n"
+        "- Weekly outlook or 'will I win': project_matchup.\n"
+        "- Any trade question: evaluate_trade, which models BOTH teams. Report both sides, and do not judge a "
+        "trade by adding up z-scores.\n"
+        "- z_scores are per game and league-relative (0 = average rostered player, positive helps, TO already "
+        "flipped).\n"
+        "Results list their assumptions, mostly about injuries. ESPN's return dates are the earliest plausible "
+        "ones. If a comment says there is no timetable, or a date is marked as a guess, check current news (web "
+        "search if you have it) and call again with return_dates.\n"
+        "project_matchup returns a range and a confidence level with its win probability: always report all three. "
+        "Confidence is how firm the number is, not how likely the team is to win. Trade probabilities have not "
+        "been checked against past trades, so present them as estimates. You cannot make roster moves; the user "
+        "acts in ESPN."
+    ),
+)
+# FastMCP has no version argument and would report its own version instead.
+mcp._mcp_server.version = version("fantasy-basketball-mcp")
+READ_ONLY = ToolAnnotations(readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=True)
+_cache = LeagueCache()
+
+
+def _tool(fn: Callable[..., Any]) -> Callable[..., Any]:
+    """Register a blocking function as a tool that runs in a worker thread.
+
+    espn-api uses blocking HTTP; running it on the event loop would stall the
+    MCP connection. ``functools.wraps`` lets FastMCP see the real signature.
+    """
+
+    @functools.wraps(fn)
+    async def wrapper(*args: Any, **kwargs: Any) -> Any:
+        try:
+            return await asyncio.to_thread(fn, *args, **kwargs)
+        except ESPNAccessDenied as exc:
+            raise RuntimeError(f"ESPN denied access; your login may have expired. {SETUP_HINT}") from exc
+        except ESPNUnknownError as exc:
+            raise RuntimeError(f"ESPN returned an unexpected error: {exc}") from exc
+        except requests.RequestException as exc:
+            raise RuntimeError("Could not reach ESPN. Check your connection and try again.") from exc
+
+    return mcp.tool(annotations=READ_ONLY)(wrapper)
+
+
+# --------------------------------------------------------------------------- #
+# Helpers                                                                     #
+# --------------------------------------------------------------------------- #
+
+
+def _resolve_team(data: LeagueData, team_id: int | None) -> EspnTeam:
+    team_id = team_id if team_id is not None else data.config.team_id
+    if team_id is None:
+        raise ValueError(
+            "No team_id given and no default team is set. Call get_league_overview for team ids."
+        )
+    team = data.league.get_team_data(team_id)
+    if team is None:
+        valid = ", ".join(f"{t.team_id}={t.team_name}" for t in data.league.teams)
+        raise ValueError(f"Unknown team_id {team_id}. Valid teams: {valid}")
+    return team
+
+
+def _matchup(number: int | None) -> MatchupPeriod | None:
+    return MatchupPeriod(number) if number is not None else None
+
+
+def _league_baseline(data: LeagueData, window: StatWindow) -> Baseline:
+    return build_baseline((p for t in data.league.teams for p in t.roster), window, data.categories)
+
+
+def _iso(epoch_ms: float | None) -> str | None:
+    return dt.datetime.fromtimestamp(epoch_ms / 1000, tz=dt.UTC).isoformat() if epoch_ms else None
+
+
+def _display_stats(stats: Mapping[str, float]) -> dict[str, float]:
+    shown = {c: round(stats[c], 2) for c in (*COUNTING_CATS, "TO")}
+    for cat, (made, attempted) in RATIO_CATS.items():
+        if stats.get(attempted):
+            shown[cat] = round(stats[made] / stats[attempted], 3)
+    if "MIN" in stats:
+        shown["MIN"] = round(stats["MIN"], 1)
+    return shown
+
+
+def _valued_stats(stats: Mapping[str, float], baseline: Baseline) -> dict[str, Any]:
+    z = baseline.z(stats)
+    return {
+        "per_game": _display_stats(stats),
+        "z_scores": {c: round(v, 2) for c, v in z.items()},
+        "z_total": round(sum(z.values()), 2),
+    }
+
+
+def _player_summary(player: EspnPlayer, window: StatWindow, baseline: Baseline) -> dict[str, Any]:
+    stats = per_game(player, window)
+    values = (
+        _valued_stats(stats, baseline) if stats else {"note": f"No per-game stats for window '{window}'."}
+    )
+    return {
+        "player_id": player.playerId,
+        "name": player.name,
+        "position": player.position,
+        "eligible_positions": [s for s in player.eligibleSlots if s not in NON_STARTING_SLOTS],
+        "nba_team": player.proTeam,
+        "injury_status": player.injuryStatus,
+        "lineup_slot": player.lineupSlot or None,
+        "games_played": games_played(player),
+        **values,
+    }
+
+
+def _by_value(summary: Mapping[str, Any]) -> float:
+    """Sort key that puts players without data last."""
+    return float(summary.get("z_total", "-inf"))
+
+
+# --------------------------------------------------------------------------- #
+# Tools                                                                       #
+# --------------------------------------------------------------------------- #
+
+
+@_tool
+def get_league_overview() -> dict[str, Any]:
+    """League settings, scored categories, lineup slots, and every team's id and name. Call this first."""
+    data = _cache.get()
+    league, s = data.league, data.league.settings
+    return {
+        "league_name": s.name,
+        "season": data.config.year,
+        "scoring_type": s.scoring_type,
+        "categories": list(data.categories),
+        "unsupported_categories": list(data.unsupported_categories),
+        "starting_slots": dict(data.slot_counts),
+        "roster_spots_excluding_ir": data.roster_spots,
+        "team_count": s.team_count,
+        "current_matchup_period": league.currentMatchupPeriod,
+        "current_scoring_period": league.scoringPeriodId,
+        "regular_season_matchups": s.reg_season_count,
+        "playoff_teams": s.playoff_team_count,
+        "trade_deadline_utc": _iso(s.trade_deadline),
+        "uses_faab_waivers": s.faab,
+        "acquisition_limit": s.acquisition_limit,
+        "matchup_acquisition_limit": s.matchup_acquisition_limit,
+        "my_team_id": data.config.team_id,
+        "teams": [{"team_id": t.team_id, "name": t.team_name, "abbrev": t.team_abbrev} for t in league.teams],
+    }
+
+
+@_tool
+def get_standings() -> dict[str, Any]:
+    """League standings with each team's W-L-T record, ordered by rank."""
+    return {
+        "standings": [
+            {
+                "rank": rank,
+                "team_id": t.team_id,
+                "name": t.team_name,
+                "wins": t.wins,
+                "losses": t.losses,
+                "ties": t.ties,
+            }
+            for rank, t in enumerate(_cache.get().league.standings(), start=1)
+        ]
+    }
+
+
+@_tool
+def get_team_roster(team_id: TeamIdArg = None, stat_window: WindowArg = "season") -> dict[str, Any]:
+    """A team's players with per-game stats, z-scores and injuries, plus a category profile.
+
+    category_profile is what the team's best legal lineup should produce over the next
+    seven days, accounting for games, injuries and bench limits, ranked against the league.
+    """
+    data = _cache.get()
+    team = _resolve_team(data, team_id)
+    require_category_league(data)
+    builder = make_builder(data, stat_window)
+    players = [_player_summary(p, stat_window, builder.baseline) for p in team.roster]
+    return {
+        "team": {
+            "team_id": team.team_id,
+            "name": team.team_name,
+            "record": f"{team.wins}-{team.losses}-{team.ties}",
+        },
+        "stat_window": stat_window,
+        "players": sorted(players, key=_by_value, reverse=True),
+        "category_profile": category_profile(data, team.team_id, builder),
+    }
+
+
+MatchupArg = Annotated[
+    int | None, Field(ge=1, description="Matchup period (week) number. Defaults to the current one.")
+]
+
+
+@_tool
+def get_matchup(team_id: TeamIdArg = None, matchup_period: MatchupArg = None) -> dict[str, Any]:
+    """Live or final category score for a matchup. For a forecast, use project_matchup."""
+    data = _cache.get()
+    league, team = data.league, _resolve_team(data, team_id)
+    for m in league.scoreboard(_matchup(matchup_period)):
+        home_id = getattr(m.home_team, "team_id", m.home_team)
+        away_id = getattr(m.away_team, "team_id", m.away_team)
+        if team.team_id not in (home_id, away_id):
+            continue
+        is_home = home_id == team.team_id
+        mine, theirs = (
+            (m.home_team_cats, m.away_team_cats) if is_home else (m.away_team_cats, m.home_team_cats)
+        )
+        opponent = m.away_team if is_home else m.home_team
+        return {
+            "matchup_period": matchup_period or league.currentMatchupPeriod,
+            "my_team": team.team_name,
+            "opponent": getattr(opponent, "team_name", "BYE"),
+            "opponent_team_id": getattr(opponent, "team_id", None),
+            "winner": m.winner,
+            "categories": {
+                cat: {"mine": a["score"], "theirs": b["score"], "result": a["result"]}
+                for cat in data.categories
+                if (a := (mine or {}).get(cat)) and (b := (theirs or {}).get(cat))
+            },
+        }
+    raise ValueError("No matchup found for that team and period (bye week or schedule not published).")
+
+
+@_tool
+def project_matchup(
+    team_id: TeamIdArg = None,
+    matchup_period: MatchupArg = None,
+    stat_window: WindowArg = "blend",
+    return_dates: ReturnDatesArg = None,
+) -> dict[str, Any]:
+    """Win probability for a current or future matchup, overall and per category.
+
+    Starts from the live score, then simulates the remaining days: each team sets its best
+    legal lineup daily, so injured players and games stuck on the bench do not count.
+    """
+    data = _cache.get()
+    return forecast_matchup(
+        data, _resolve_team(data, team_id), _matchup(matchup_period), stat_window, return_dates
+    )
+
+
+@_tool
+def get_free_agents(
+    position: Annotated[Position | None, Field(description="Only players eligible at this position.")] = None,
+    stat_window: WindowArg = "last_15",
+    pool_size: Annotated[
+        int, Field(ge=10, le=200, description="How many of the most-owned free agents to fetch and rank.")
+    ] = 75,
+    limit: Annotated[int, Field(ge=1, le=50, description="How many ranked players to return.")] = 20,
+) -> dict[str, Any]:
+    """Free agents and waiver players ranked by recent production rather than ownership.
+
+    To compare z-scores with get_team_roster, request the same stat_window in both: the defaults differ.
+    """
+    data = _cache.get()
+    baseline = _league_baseline(data, stat_window)
+    free_agents = data.league.free_agents(size=pool_size, position=position)
+    ranked = sorted(
+        (_player_summary(p, stat_window, baseline) for p in free_agents), key=_by_value, reverse=True
+    )
+    return {
+        "stat_window": stat_window,
+        "position_filter": position,
+        "pool_size_searched": len(free_agents),
+        "free_agents": ranked[:limit],
+    }
+
+
+@_tool
+def get_player(
+    name: Annotated[str, Field(min_length=2, description="Player's full name, e.g. 'Jalen Brunson'.")],
+) -> dict[str, Any]:
+    """One player's season, recent and projected stats plus news. Works for free agents too."""
+    data = _cache.get()
+    league = data.league
+    # player_map holds both name->id and id->name.
+    ids = {k.casefold(): v for k, v in league.player_map.items() if isinstance(k, str)}
+    player_id = ids.get(name.strip().casefold())
+    if player_id is None:
+        raise ValueError(f"No NBA player named {name!r} found. Try the full name as ESPN spells it.")
+    found = league.player_info(playerId=player_id, include_news=True)
+    player = found[0] if isinstance(found, list) else found
+    if player is None:
+        raise ValueError(f"ESPN has no player card for {name!r}.")
+    report = (data.injuries or {}).get(player.playerId)
+    # One season baseline for every window keeps trends on the same scale.
+    baseline = _league_baseline(data, "season")
+    windows = {
+        window: _valued_stats(stats, baseline)
+        for window in WINDOW_SUFFIX
+        if (stats := per_game(player, window))
+    }
+    return {
+        "player_id": player.playerId,
+        "name": player.name,
+        "position": player.position,
+        "eligible_positions": [s for s in player.eligibleSlots if s not in NON_STARTING_SLOTS],
+        "nba_team": player.proTeam,
+        "injury_status": player.injuryStatus,
+        "earliest_return_date": str(report.return_date) if report else None,
+        "injury_comment": report.comment if report else None,
+        "windows": windows,
+        "news": [
+            {
+                "published": n.get("published"),
+                "headline": n.get("headline"),
+                "story": (n.get("story") or "")[:400],
+            }
+            for n in (player.news or [])[:5]
+        ],
+    }
+
+
+@_tool
+def get_recent_activity(
+    limit: Annotated[int, Field(ge=1, le=50, description="Number of recent activity items.")] = 25,
+) -> dict[str, Any]:
+    """Recent league transactions: adds, drops and trades. Shows what rivals are targeting."""
+    return {
+        "activity": [
+            {
+                "date_utc": _iso(activity.date),
+                "actions": [
+                    {"team": getattr(team, "team_name", None), "action": action, "player": player}
+                    for team, action, player, _position in activity.actions
+                ],
+            }
+            for activity in _cache.get().league.recent_activity(size=limit)
+        ]
+    }
+
+
+@_tool
+def evaluate_trade(
+    give: Annotated[list[str], Field(min_length=1, max_length=5, description="Players the team would send.")],
+    receive: Annotated[
+        list[str],
+        Field(min_length=1, max_length=5, description="Players it would get, all from one other team."),
+    ],
+    team_id: TeamIdArg = None,
+    stat_window: WindowArg = "blend",
+    return_dates: ReturnDatesArg = None,
+) -> dict[str, Any]:
+    """Experimental: how a trade changes BOTH teams' weekly win probability for the rest of the season.
+
+    Models starting slots, games, injuries, category needs, the player someone must drop in an
+    uneven deal, and the free agent who fills an opened spot. Always report both sides.
+    """
+    data = _cache.get()
+    return analyze_trade(data, _resolve_team(data, team_id), give, receive, stat_window, return_dates)

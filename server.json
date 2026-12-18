@@ -1,0 +1,26 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.AndersonHuang95/fantasy-basketball-mcp",
+  "title": "Fantasy Basketball (ESPN)",
+  "description": "Read-only ESPN fantasy basketball: matchup win probability, two-sided trades, waiver pickups.",
+  "repository": {
+    "url": "https://github.com/AndersonHuang95/fantasy-basketball-mcp",
+    "source": "github"
+  },
+  "version": "0.2.0",
+  "packages": [
+    {
+      "registryType": "pypi",
+      "identifier": "fantasy-basketball-mcp",
+      "version": "0.2.0",
+      "transport": { "type": "stdio" },
+      "environmentVariables": [
+        { "name": "ESPN_LEAGUE_ID", "description": "Numeric ESPN league id (leagueId= in the league URL). Not needed after running `setup`.", "isRequired": false, "format": "string" },
+        { "name": "ESPN_TEAM_ID", "description": "Your team id (teamId= in the URL); default team for roster, matchup and trade tools.", "isRequired": false, "format": "string" },
+        { "name": "ESPN_S2", "description": "espn_s2 cookie, required for private leagues (set together with ESPN_SWID).", "isRequired": false, "isSecret": true, "format": "string" },
+        { "name": "ESPN_SWID", "description": "SWID cookie including braces, required for private leagues (set together with ESPN_S2).", "isRequired": false, "isSecret": true, "format": "string" },
+        { "name": "ESPN_SEASON", "description": "Season label = year the season ends (2026-27 is 2027). Defaults from today's date.", "isRequired": false, "format": "string" }
+      ]
+    }
+  ]
+}

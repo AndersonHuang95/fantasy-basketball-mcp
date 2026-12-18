@@ -1,0 +1,27 @@
+# Local working notes
+TODO.md
+
+# Downloaded league history
+backtest/data/
+
+# Environments and secrets
+.venv/
+.env
+.env.*
+
+# Build and tool output
+dist/
+build/
+*.egg-info/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/
+.claude/

@@ -1,0 +1,70 @@
+[project]
+name = "fantasy-basketball-mcp"
+version = "0.2.0"
+description = "Read-only MCP server that lets an LLM analyze your ESPN fantasy basketball league: matchup win probability, two-sided trades, waiver pickups."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
+keywords = ["mcp", "fantasy-basketball", "espn", "nba", "model-context-protocol"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Programming Language :: Python :: 3",
+    "Topic :: Games/Entertainment",
+]
+dependencies = [
+    "espn-api>=1.0.1",
+    "keyring>=25.0",
+    "mcp>=1.30.0,<2",
+    "tzdata; sys_platform == 'win32'",
+]
+
+[project.urls]
+Homepage = "https://github.com/AndersonHuang95/fantasy-basketball-mcp"
+Issues = "https://github.com/AndersonHuang95/fantasy-basketball-mcp/issues"
+
+# Installs a `fantasy-basketball-mcp` command, so hosts can launch the server
+# with `uvx fantasy-basketball-mcp` and no path configuration.
+[project.scripts]
+fantasy-basketball-mcp = "fantasy_basketball_mcp.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8", "pytest-cov>=5", "ruff>=0.8", "mypy>=1.13", "types-requests"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/fantasy_basketball_mcp"]
+
+[tool.hatch.build.targets.sdist]
+include = ["/src", "/tests", "/README.md", "/ARCHITECTURE.md", "/LICENSE", "/server.json"]
+exclude = ["/tests/test_backtest.py"]  # needs backtest/, which is not shipped
+
+[tool.ruff]
+line-length = 110
+src = ["src", "tests", "backtest"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "S", "RUF"]
+
+[tool.ruff.lint.pycodestyle]
+max-line-length = 118  # the formatter targets 110; long strings may run over
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S101", "S105", "S106"]
+
+[tool.mypy]
+strict = true
+files = ["src"]
+
+# espn-api ships no types; espn_types.py describes what we use.
+[[tool.mypy.overrides]]
+module = "espn_api.*"
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["backtest"]
+addopts = "--cov=fantasy_basketball_mcp --cov-report=term-missing --cov-fail-under=80"
