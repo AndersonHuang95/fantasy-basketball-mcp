@@ -146,7 +146,7 @@ time; run `setup` again if access is denied.
 ```bash
 uv sync
 uv run pytest
-uv run ruff check src tests backtest
+uv run ruff check src tests backtest scripts
 uv run mypy
 uv run fantasy-basketball-mcp setup   # run from this checkout
 ```

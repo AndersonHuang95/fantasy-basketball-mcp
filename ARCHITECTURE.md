@@ -28,6 +28,7 @@ An MCP server that reads an ESPN league, projects each team's week, and simulate
 | Setup, login and settings | `cli.py`, `config.py` |
 | Tunable numbers | `constants.py` |
 | Are the forecasts any good? | `backtest/` at the project root; not shipped |
+| How does a new version get published? | `RELEASING.md` |
 
 `lineup`, `season`, `attendance`, `projection`, `simulation`, `confidence`, `trade` and `trade_search` know nothing about
 ESPN or MCP, so they are the easiest to test and change.

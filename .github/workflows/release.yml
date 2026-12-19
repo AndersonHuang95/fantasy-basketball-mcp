@@ -1,4 +1,4 @@
-# Publishes to PyPI when a version tag such as v0.2.0 is pushed.
+# Publishes to PyPI, then the MCP registry, when a version tag such as v0.2.0 is pushed. See RELEASING.md.
 # PyPI trusts this file by name, so renaming it breaks publishing.
 name: Release
 
@@ -25,6 +25,8 @@ jobs:
           enable-cache: false
       - name: Check that the tag matches the package version
         run: test "$GITHUB_REF_NAME" = "v$(uv version --short)"
+      - name: Check the registry listing while nothing is published yet
+        run: scripts/install_mcp_publisher.sh && ./mcp-publisher validate
       - run: uv build --no-sources
       - name: Start the server from each built package
         run: |
@@ -52,3 +54,25 @@ jobs:
           path: dist/
       - uses: astral-sh/attest-action@39b6ce43875c196a579e31635b11aa2a2036384a # v0.0.7
       - run: uv publish
+
+  registry:
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # proves to the registry that this is our repository; no password needed
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: scripts/install_mcp_publisher.sh
+      - name: Wait for PyPI, which the registry checks for ownership
+        run: |
+          url="https://pypi.org/pypi/fantasy-basketball-mcp/${GITHUB_REF_NAME#v}/json"
+          for _ in $(seq 40); do
+            curl --fail --silent --output /dev/null "$url" && exit 0
+            sleep 15
+          done
+          echo "PyPI still does not show $GITHUB_REF_NAME. Rerun this job later." && exit 1
+      - run: ./mcp-publisher login github-oidc
+      - run: ./mcp-publisher publish

@@ -40,11 +40,11 @@ packages = ["src/fantasy_basketball_mcp"]
 
 [tool.hatch.build.targets.sdist]
 include = ["/src", "/tests", "/README.md", "/ARCHITECTURE.md", "/LICENSE", "/server.json"]
-exclude = ["/tests/test_backtest.py"]  # needs backtest/, which is not shipped
+exclude = ["/tests/test_backtest.py", "/tests/test_release.py"]  # need folders that are not shipped
 
 [tool.ruff]
 line-length = 110
-src = ["src", "tests", "backtest"]
+src = ["src", "tests", "backtest", "scripts"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "S", "RUF"]
@@ -66,5 +66,5 @@ ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["backtest"]
+pythonpath = ["backtest", "scripts"]
 addopts = "--cov=fantasy_basketball_mcp --cov-report=term-missing --cov-fail-under=80"
