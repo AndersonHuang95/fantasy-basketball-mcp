@@ -95,6 +95,10 @@ start of the week and +2.5 (±2.3) with three days left. Adding the hottest play
 ± is the 95% margin, so only the late-week gain is clearly more than luck. These tests assume every claim
 succeeds, and leave out players who ended the season little owned, which may flatter them a little.
 
+**Do pickups matter at all?** In the same league, the pickups managers really made over five seasons raised their
+win rate from 40% to 50% in the weeks they made them, mostly through extra starts rather than clever picks. See
+[the study](https://github.com/AndersonHuang95/fantasy-basketball-mcp/blob/main/backtest/README.md#do-pickups-really-matter).
+
 **Trades.** On random past deals, the predicted direction was right 82% of the time for changes of 6 points or more, but
 only 57% below 3. Deals suggested by `find_trades` gained less than 1 point per side on average, within the margin of
 luck, and both teams gained in 12% of them. Use them as conversation starters.

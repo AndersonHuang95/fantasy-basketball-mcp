@@ -13,6 +13,7 @@ uv run python backtest/measure.py
 uv run python backtest/replay.py
 uv run python backtest/pickups.py
 uv run python backtest/trades.py
+uv run python backtest/real_pickups.py
 ```
 
 | Script | What it does |
@@ -22,6 +23,7 @@ uv run python backtest/trades.py
 | `replay.py` | Forecasts each past matchup with the app's real code, then compares with who won. |
 | `pickups.py` | Makes the suggested add/drop in each past matchup and checks if it helped. |
 | `trades.py` | Tries deals that were never made, then scores them with what the players really did. |
+| `real_pickups.py` | Takes away the pickups teams really made, then adds them back one at a time. |
 
 `history.py` is shared: it answers "what was known on this day?" so a forecast never sees later games.
 
@@ -38,6 +40,29 @@ uv run python backtest/replay.py --against before
 ```
 
 It answers "better", "worse" or "too close to call". Most ideas turn out too close to call.
+
+## Do pickups really matter?
+
+Yes. `real_pickups.py` replayed 1,168 team-weeks from one 16-team league, 2021-22 to 2025-26. Teams that made pickups won
+50% of those weeks, and would have won 40% without them.
+
+| Pickups restored | Change in win rate |
+| --- | --- |
+| First | +3.5 points (±1.8) |
+| Second | +2.3 (±1.5) |
+| Third | +4.0 (±1.5) |
+| Fourth, the league's weekly limit | +4.3 (±1.9) |
+| All of them | +10.6 (±1.8) |
+
+- **They rarely backfire.** The week's result improved 14% of the time and got worse 3% of the time.
+- **Activity matters more than picking.** Adding the top-rated available player on the same days gained +8.3, so
+  managers' own choices were worth only +2.3 (±1.7). Pickups gave about 2.3 extra starts a week.
+- **No sign of lasting skill.** A team's gains in odd weeks barely predicted its gains in even weeks (correlation 0.10).
+- **Long-term value is a coin flip.** The dropped player was better for the rest of the season 48% of the time.
+
+Read it with care: each week is judged alone, so earlier pickups are already on the roster. Managers choose when to move,
+so the split between first and fourth is less certain than the total. The replay sets the best lineup every day, for
+both teams. To repeat it, download 2022 and 2023 as well; the other scripts will then use those seasons too.
 
 ## Good to know
 
