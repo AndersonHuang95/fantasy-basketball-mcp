@@ -77,10 +77,9 @@ def _read(name: str) -> Any:
 def known_rates(player: Player, today: int) -> Box | None:
     """The app's own "blend" average, from games before ``today`` only."""
     before = [(day, box) for day, box in player.games.items() if day < today and box["MIN"] > 0]
-    recent = [box for day, box in before if day >= today - 30]
     stats = {
         "0_total": _split([box for _, box in before]),
-        "0_last_30": _split(recent),
+        **{f"0_last_{n}": _split([box for day, box in before if day >= today - n]) for n in (30, 15, 7)},
         "0_projected": {"avg": player.projected},
     }
     return per_game(SimpleNamespace(year=0, stats=stats), "blend")

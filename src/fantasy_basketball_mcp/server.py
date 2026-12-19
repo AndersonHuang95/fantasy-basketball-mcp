@@ -17,21 +17,18 @@ from mcp.server.fastmcp import FastMCP
 from mcp.types import ToolAnnotations
 from pydantic import Field
 
-from .analysis import (
-    WAIVERS_UNKNOWN,
-    analyze_trade,
-    category_profile,
-    forecast_matchup,
-    make_builder,
-    pickup_status,
-    require_category_league,
-)
+from .analysis import category_profile, forecast_matchup, make_builder, require_category_league
 from .config import SETUP_HINT
 from .constants import COUNTING_CATS, NON_STARTING_SLOTS, RATIO_CATS, WINDOW_SUFFIX, Position, StatWindow
 from .espn import LeagueCache, LeagueData
 from .espn_types import EspnPlayer, EspnTeam
+from .pickups import pickup_status
+from .pickups import suggest_pickups as rank_suggestions
 from .season import MatchupPeriod
+from .trade_tools import analyze_trade
+from .trade_tools import find_trades as search_trades
 from .valuation import Baseline, build_baseline, games_played, per_game
+from .waivers import WAIVERS_UNKNOWN
 
 TeamIdArg = Annotated[
     int | None, Field(description="ESPN team id (see get_league_overview). Defaults to the user's own team.")
@@ -41,7 +38,7 @@ WindowArg = Annotated[
     Field(
         description=(
             "Per-game stats to use: season, last_7/15/30 days, ESPN's projection, or blend, which mixes "
-            "season, projection and last 30 days and predicted past weeks best."
+            "season, projection and recent form at the minutes to expect next, and predicted past weeks best."
         )
     ),
 ]
@@ -55,25 +52,36 @@ ReturnDatesArg = Annotated[
     ),
 ]
 
+PuntArg = Annotated[
+    list[str] | None,
+    Field(
+        description=(
+            "Categories the user has decided to concede, e.g. ['FT%']. Only pass what the user confirmed; "
+            "possible_punts in a result is a suggestion to ask about."
+        )
+    ),
+]
+
 mcp = FastMCP(
     "fantasy-basketball",
     instructions=(
         "Read-only access to an ESPN fantasy basketball league (head-to-head categories). Start with "
         "get_league_overview to learn team ids.\n"
         "- Weekly outlook or 'will I win': project_matchup.\n"
-        "- Any trade question: evaluate_trade, which models BOTH teams. Report both sides, and do not judge a "
-        "trade by adding up z-scores.\n"
-        "- Who to add: get_free_agents. Players under on_waivers cannot be added yet; always give the clear date "
-        "and say that a claim can fail.\n"
+        "- Who to pick up or drop this week: suggest_pickups. Give realistic_gain, the drop, the cost if kept all "
+        "season and any waiver date, and say so when standing pat is fine.\n"
+        "- Browsing available players: get_free_agents. Players under on_waivers cannot be added yet; always give "
+        "the clear date and say that a claim can fail.\n"
+        "- A specific trade: evaluate_trade, which models BOTH teams. Trade ideas: find_trades. Report both sides, "
+        "and do not judge a trade by adding up z-scores. A pitch must mention what the partner gives up.\n"
         "- z_scores are per game and league-relative (0 = average rostered player, positive helps, TO already "
         "flipped).\n"
         "Results list their assumptions, mostly about injuries. ESPN's return dates are the earliest plausible "
         "ones. If a comment says there is no timetable, or a date is marked as a guess, check current news (web "
         "search if you have it) and call again with return_dates.\n"
         "project_matchup returns a range and a confidence level with its win probability: always report all three. "
-        "Confidence is how firm the number is, not how likely the team is to win. Trade probabilities have not "
-        "been checked against past trades, so present them as estimates. You cannot make roster moves; the user "
-        "acts in ESPN."
+        "Confidence is how firm the number is, not how likely the team is to win. Trade changes under 3 points are "
+        "too close to call. You cannot make roster moves; the user acts in ESPN."
     ),
 )
 # FastMCP has no version argument and would report its own version instead.
@@ -406,6 +414,24 @@ def get_recent_activity(
 
 
 @_tool
+def suggest_pickups(
+    position: Annotated[Position | None, Field(description="Only players eligible at this position.")] = None,
+    keep: Annotated[list[str] | None, Field(description="Full names of players never to drop.")] = None,
+    team_id: TeamIdArg = None,
+    return_dates: ReturnDatesArg = None,
+    limit: Annotated[int, Field(ge=1, le=8, description="Suggestions per list.")] = 4,
+) -> dict[str, Any]:
+    """The best single add/drop for the current matchup, ranked by this week's win probability.
+
+    Each suggestion names who to drop, a realistic gain, the cost if the swap is kept all season, and
+    whether the player's role is changing. worth_a_move=false means too small to matter. Players under
+    on_waivers need a claim that can fail, and only their games after clearing count.
+    """
+    data = _cache.get()
+    return rank_suggestions(data, _resolve_team(data, team_id), position, keep or [], return_dates, limit)
+
+
+@_tool
 def evaluate_trade(
     give: Annotated[list[str], Field(min_length=1, max_length=5, description="Players the team would send.")],
     receive: Annotated[
@@ -415,11 +441,37 @@ def evaluate_trade(
     team_id: TeamIdArg = None,
     stat_window: WindowArg = "blend",
     return_dates: ReturnDatesArg = None,
+    punt: PuntArg = None,
 ) -> dict[str, Any]:
-    """Experimental: how a trade changes BOTH teams' weekly win probability for the rest of the season.
+    """Experimental: how a trade changes BOTH teams' chance of winning a typical matchup.
 
-    Models starting slots, games, injuries, category needs, the player someone must drop in an
-    uneven deal, and the free agent who fills an opened spot. Always report both sides.
+    Reports the rest of the regular season and the playoffs separately, plus each team's strong and
+    weak categories. Models starting slots, games, injuries, injured reserve, the player someone must
+    drop, and the free agent who fills an opened spot. Always report both sides.
     """
     data = _cache.get()
-    return analyze_trade(data, _resolve_team(data, team_id), give, receive, stat_window, return_dates)
+    team = _resolve_team(data, team_id)
+    return analyze_trade(data, team, give, receive, stat_window, return_dates, punt or [])
+
+
+@_tool
+def find_trades(
+    partner_team_id: Annotated[int | None, Field(description="Only deals with this team.")] = None,
+    untouchable: Annotated[
+        list[str] | None, Field(description="Players, on any team, to leave out of every deal.")
+    ] = None,
+    punt: PuntArg = None,
+    team_id: TeamIdArg = None,
+    return_dates: ReturnDatesArg = None,
+    limit: Annotated[int, Field(ge=1, le=8, description="How many deals to return.")] = 4,
+) -> dict[str, Any]:
+    """Experimental: 1-for-1 and 2-for-2 trades expected to help BOTH teams, with facts for a pitch.
+
+    Ranked by the smaller of the two gains. Expect small edges, and say so. The pitch should be honest
+    about what the partner gives up and answer likely_objection.
+    """
+    data = _cache.get()
+    if partner_team_id is not None:
+        _resolve_team(data, partner_team_id)
+    team = _resolve_team(data, team_id)
+    return search_trades(data, team, partner_team_id, untouchable or [], punt or [], return_dates, limit)

@@ -25,6 +25,7 @@ from .season import BEFORE_SEASON, NBA_TIMEZONE, ScoringPeriod, days_after
 from .valuation import Baseline, projection_rates
 
 HEALTHY_STATUSES = frozenset({None, "", "ACTIVE", "NORMAL", "PROBABLE"})
+OUT_STATUS = "OUT"
 QUESTIONABLE_STATUSES = frozenset({"DAY_TO_DAY", "QUESTIONABLE", "DOUBTFUL"})
 
 
@@ -64,16 +65,19 @@ class OutlookBuilder:
         if source != self.window:
             fallback = f"Too little {self.window} data; used ESPN's projected averages."
             note = f"{note} {fallback}" if note else fallback
+        ratings = self.baseline.z(rates)
         outlook = PlayerOutlook(
             player_id=player.playerId,
             name=player.name,
             slots=frozenset(s for s in player.eligibleSlots if s not in NON_STARTING_SLOTS),
             components=components,
-            value=self.baseline.total(rates),
+            value=sum(ratings.values()),
+            category_values=ratings,
             game_periods=self._upcoming_games(player),
             available_from=available_from,
             missed_games=missed_games,
             on_ir=player.lineupSlot == IR_SLOT,
+            ruled_out=player.injuryStatus == OUT_STATUS and available_from > self.today,
         )
         return outlook, OutlookNote(player.name, note, is_guess) if note else None
 

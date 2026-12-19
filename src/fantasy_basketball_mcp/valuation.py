@@ -10,7 +10,10 @@ from .constants import (
     BLEND_RECENT_WEIGHT,
     CATEGORIES,
     COUNTING_CATS,
+    EXPECTED_MINUTES,
+    EXPECTED_MINUTES_BASE,
     LOWER_IS_BETTER,
+    MAX_MINUTES,
     MIN_GAMES,
     RATIO_CATS,
     WINDOW_SUFFIX,
@@ -20,6 +23,7 @@ from .espn_types import EspnPlayer
 
 _REQUIRED = (*COUNTING_CATS, "TO")
 _SHOTS = ("FGM", "FGA", "FTM", "FTA")
+RECENT_WINDOWS: tuple[StatWindow, ...] = ("last_30", "last_15", "last_7")  # longest first
 
 
 def per_game(player: EspnPlayer, window: StatWindow) -> dict[str, float] | None:
@@ -34,7 +38,7 @@ def per_game(player: EspnPlayer, window: StatWindow) -> dict[str, float] | None:
 
 
 def _blended(player: EspnPlayer) -> dict[str, float] | None:
-    """Season average steadied by ESPN's projection and nudged toward recent form.
+    """Season average steadied by ESPN's projection, nudged toward recent form, at the expected minutes.
 
     This predicted the next week better than any single window on past seasons.
     """
@@ -49,7 +53,23 @@ def _blended(player: EspnPlayer) -> dict[str, float] | None:
     recent = per_game(player, "last_30")
     recent_games = games_played(player, "last_30")
     enough = recent_games >= BLEND_RECENT_MIN_GAMES if recent_games is not None else games >= MIN_GAMES
-    return _mix(recent, steady, BLEND_RECENT_WEIGHT) if recent and enough else steady
+    blend = _mix(recent, steady, BLEND_RECENT_WEIGHT) if recent and enough else steady
+    if games < MIN_GAMES or not blend.get("MIN"):
+        return blend
+    scale = expected_minutes(player, steady["MIN"], blend["MIN"]) / blend["MIN"]
+    return {stat: value * scale for stat, value in blend.items()}
+
+
+def expected_minutes(player: EspnPlayer, steady: float, usual: float) -> float:
+    """Minutes per game to expect next, from the season (``steady``) and the last 30, 15 and 7 days.
+
+    A window with no minutes uses the next longer one, starting from ``usual``.
+    """
+    total = EXPECTED_MINUTES_BASE + EXPECTED_MINUTES["season"] * steady
+    for window in RECENT_WINDOWS:
+        usual = (per_game(player, window) or {}).get("MIN") or usual
+        total += EXPECTED_MINUTES[window] * usual
+    return min(total, MAX_MINUTES)
 
 
 def _mix(a: Mapping[str, float], b: Mapping[str, float], weight: float) -> dict[str, float]:

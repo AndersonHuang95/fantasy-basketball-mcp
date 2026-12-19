@@ -2,7 +2,7 @@
 
 from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 
 from .attendance import games_played_moments
 from .constants import (
@@ -48,6 +48,13 @@ class PlayerOutlook:
     available_from: ScoringPeriod = BEFORE_SEASON  # first day the player can play
     missed_games: int = 0  # in a row, as of available_from; above 0 means likelier to sit
     on_ir: bool = False
+    ruled_out: bool = False  # listed OUT, so ESPN allows a move to injured reserve
+    category_values: Mapping[str, float] = field(default_factory=dict)  # z-scores that add up to ``value``
+
+    @property
+    def plays_again(self) -> bool:
+        """False for a season-ending injury."""
+        return any(self.can_play(d) for d in self.game_periods)
 
     def can_play(self, period: ScoringPeriod) -> bool:
         return period in self.game_periods and period >= self.available_from

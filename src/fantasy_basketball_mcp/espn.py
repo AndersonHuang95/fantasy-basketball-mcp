@@ -19,6 +19,7 @@ from .config import SETUP_HINT, Config, load
 from .constants import (
     BENCH_SLOT,
     CATEGORIES,
+    IR_SLOT,
     NON_STARTING_SLOTS,
 )
 from .espn_types import EspnLeague, ProSchedule
@@ -46,6 +47,7 @@ class LeagueData:
     config: Config
     slot_counts: Mapping[str, int]  # starting slots only
     roster_spots: int  # starting + bench, excluding injured reserve
+    ir_spots: int
     categories: tuple[str, ...]
     unsupported_categories: tuple[str, ...]
     calendar: SeasonCalendar
@@ -103,6 +105,7 @@ def build_league_data(
         config=config,
         slot_counts=starting,
         roster_spots=sum(starting.values()) + counts.get(BENCH_SLOT, 0),
+        ir_spots=counts.get(IR_SLOT, 0),
         categories=tuple(c for c in CATEGORIES if c in scored) or CATEGORIES,
         unsupported_categories=tuple(sorted(scored - set(CATEGORIES))),
         calendar=SeasonCalendar.from_schedule(

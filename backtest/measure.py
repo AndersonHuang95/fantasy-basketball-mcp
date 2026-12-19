@@ -11,8 +11,12 @@ from collections import defaultdict
 from statistics import fmean
 
 from fantasy_basketball_mcp.constants import (
+    BLEND_PROJECTION_GAMES,
     COMPONENTS,
     DISPERSION,
+    EXPECTED_MINUTES,
+    EXPECTED_MINUTES_BASE,
+    MIN_GAMES,
     MINUTES_SPREAD,
     PLAY_PROB_AFTER_MISSING,
     RATE_ERROR,
@@ -95,6 +99,41 @@ def rate_error(everyone: list[Player], luck: dict[str, float]) -> tuple[dict[str
     return own, math.sqrt(max(fmean(together) - MINUTES_SPREAD**2 / NEXT_GAMES, 0))
 
 
+def minutes_weights(everyone: list[Player]) -> list[float]:
+    """Best mix of season, 30, 15 and 7 day minutes (and a constant) to predict the next few games."""
+    rows = []
+    for player in everyone:
+        games = [(day, box["MIN"]) for day, box in played(player)]
+        for n in range(MIN_GAMES, len(games) - NEXT_GAMES, 3):
+            today = games[n][0]
+            season = fmean(m for _, m in games[:n])
+            projected = (player.projected or {}).get("MIN") or season
+            steady = (n * season + BLEND_PROJECTION_GAMES * projected) / (n + BLEND_PROJECTION_GAMES)
+            row, usual = [steady], steady
+            for days in (30, 15, 7):
+                recent = [m for day, m in games[:n] if day >= today - days]
+                usual = fmean(recent) if recent else usual
+                row.append(usual)
+            rows.append(([*row, 1.0], fmean(m for _, m in games[n : n + NEXT_GAMES])))
+    return least_squares(rows)
+
+
+def least_squares(rows: list[tuple[list[float], float]]) -> list[float]:
+    """Weights that minimise the squared miss, by Gaussian elimination."""
+    size = len(rows[0][0])
+    table = [
+        [sum(x[i] * x[j] for x, _ in rows) for j in range(size)] + [sum(x[i] * y for x, y in rows)]
+        for i in range(size)
+    ]
+    for i in range(size):
+        pivot = [v / table[i][i] for v in table[i]]
+        table = [
+            pivot if k == i else [v - row[i] * p for v, p in zip(row, pivot, strict=True)]
+            for k, row in enumerate(table)
+        ]
+    return [row[-1] for row in table]
+
+
 def main() -> None:
     seasons = downloaded_seasons("players")
     everyone = [p for season in seasons for p in players(season).values()]
@@ -111,6 +150,12 @@ def main() -> None:
         print(f"{c:8}{luck[c]:12.2f}{DISPERSION[c]:8.2f}{own[c]:12.2f}{RATE_ERROR[c]:8.2f}")
     print(f"\nMINUTES_SPREAD     measured {minutes:.2f}, app {MINUTES_SPREAD:.2f}")
     print(f"SHARED_RATE_ERROR  measured {shared:.2f}, app {SHARED_RATE_ERROR:.2f}")
+    app_weights = [*EXPECTED_MINUTES.values(), EXPECTED_MINUTES_BASE]
+    print("\nEXPECTED_MINUTES   measured   app")
+    for name, value, app in zip(
+        [*EXPECTED_MINUTES, "base"], minutes_weights(everyone), app_weights, strict=True
+    ):
+        print(f"{name:17}{value:10.2f}{app:6.2f}")
     print("\nPLAY_PROB_AFTER_MISSING\n missed  measured    app   games")
     for missed, ((share, n), app) in enumerate(
         zip(attendance(everyone), PLAY_PROB_AFTER_MISSING, strict=True)

@@ -20,6 +20,7 @@ from .season import NBA_TIMEZONE
 
 log = logging.getLogger("fantasy-basketball-mcp")
 
+WAIVERS_UNKNOWN = "ESPN's waiver status was unavailable, so any free agent named here may be on waivers."
 MAX_PLAYERS = 500  # far more than are ever on waivers at once
 
 

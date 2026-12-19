@@ -12,8 +12,10 @@ import itertools
 import json
 import os
 import random
+from collections import defaultdict
+from collections.abc import Sequence
 from concurrent.futures import ProcessPoolExecutor
-from statistics import fmean
+from statistics import fmean, pstdev
 from typing import Any
 
 from fantasy_basketball_mcp.constants import HIGH_CONFIDENCE_WIDTH, LOWER_IS_BETTER, MEDIUM_CONFIDENCE_WIDTH
@@ -33,6 +35,7 @@ from history import (
 
 FIRST_MATCHUP = 4  # before this, averages are mostly ESPN's projection
 LATE_DAYS = 3
+WORKERS = max(1, (os.cpu_count() or 2) // 2)  # leave the computer usable
 SIMULATIONS = 2000
 # Past injury reports are not available, so a run of missed games stands in for "out".
 LOOKS_INJURED = 3
@@ -174,6 +177,20 @@ def _favorites(results: list[Result]) -> tuple[float, float]:
     return fmean(f for f, _ in sides), fmean(w for _, w in sides)
 
 
+def margin_of_error(values: Sequence[tuple[str, float]]) -> tuple[float, float]:
+    """Average and 95% margin. Values with the same key are related, so they are resampled together."""
+    groups: dict[str, list[float]] = defaultdict(list)
+    for key, value in values:
+        groups[key].append(value)
+    sums = [(sum(group), len(group)) for group in groups.values()]
+    rng = random.Random(0)  # noqa: S311 - resampling, not cryptography
+    averages = []
+    for _ in range(1000):
+        sample = rng.choices(sums, k=len(sums))
+        averages.append(sum(total for total, _ in sample) / sum(n for _, n in sample))
+    return fmean(value for _, value in values), 1.96 * pstdev(averages)
+
+
 def compare(new: list[Result], old: list[Result], name: str) -> None:
     """Is the change better, or could it be luck? Resamples matchups to find out."""
     print(f"\nChange in error against {name!r} (negative is better)")
@@ -202,7 +219,7 @@ def main() -> None:
             f"{season}: {rebuilt_share(season):.0%} of final scores rebuilt exactly from the downloaded data"
         )
     jobs = [(s, mp) for s in seasons for mp in league(s).matchup_days if mp >= FIRST_MATCHUP]
-    with ProcessPoolExecutor(max(1, (os.cpu_count() or 2) // 2)) as pool:
+    with ProcessPoolExecutor(WORKERS) as pool:
         results = list(itertools.chain.from_iterable(pool.map(replay_matchup, *zip(*jobs, strict=True))))
     report(results)
     if args.against:

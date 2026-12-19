@@ -3,8 +3,10 @@
 import pytest
 
 from conftest import stat_line
+from fantasy_basketball_mcp.projection import PlayerOutlook
 from history import STAT_IDS, Player, add_up, known_rates, missed_in_a_row
-from replay import outcome
+from pickups import rated_like_the_app
+from replay import BENCHED, margin_of_error, outcome
 
 
 def player(days, future_points=15.0):
@@ -33,3 +35,19 @@ def test_percentages_come_from_total_shots():
 def test_fewer_turnovers_win_the_replay_too():
     assert outcome({"TO": 5, "PTS": 10}, {"TO": 9, "PTS": 10}, ("TO", "PTS")) == 1.0
     assert outcome({"TO": 5, "PTS": 9}, {"TO": 9, "PTS": 10}, ("TO", "PTS")) == 0.5
+
+
+def test_related_results_widen_the_margin():
+    separate = [(str(i), float(i % 2)) for i in range(100)]
+    related = [(str(i // 20), float((i // 20) % 2)) for i in range(100)]
+    average, margin = margin_of_error(separate)
+    assert average == 0.5
+    assert margin < margin_of_error(related)[1]
+
+
+def test_an_injured_star_keeps_their_rating():
+    """Otherwise the pickup backtest would drop stars, which the app never does."""
+    star = PlayerOutlook(1, "Star", frozenset({11}), {}, 8.0 - BENCHED, frozenset({5}), missed_games=4)
+    fixed = rated_like_the_app([star], [5, 6])[0]
+    assert fixed.value == 8.0
+    assert not fixed.can_play(5)

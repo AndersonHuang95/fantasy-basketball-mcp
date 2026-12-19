@@ -240,9 +240,34 @@ def test_blend_moves_toward_recent_form():
     before = per_game(player, "blend")["PTS"]
     recent = {"avg": stat_line(PTS=30.0), "total": {"GP": 10}}
     player.stats["2027_last_30"] = recent
-    assert per_game(player, "blend")["PTS"] == pytest.approx(0.7 * before + 0.3 * 30)
+    same_minutes = before / 15  # the blend also adjusts for expected minutes
+    assert per_game(player, "blend")["PTS"] == pytest.approx(0.7 * before + 0.3 * 30 * same_minutes)
     recent["total"]["GP"] = 1  # one game is not a trend
     assert per_game(player, "blend")["PTS"] == before
+
+
+def with_window(player, window, minutes, games):
+    player.stats[f"2027_{window}"] = {"avg": stat_line(minutes / 30), "total": {"GP": games}}
+    return player
+
+
+def test_blend_follows_a_new_role_without_chasing_one_week():
+    usual = per_game(make_player(1), "blend")
+    grown = per_game(with_window(make_player(1), "last_7", 38, 3), "blend")
+    assert usual["MIN"] + 1 < grown["MIN"] < 34
+    assert grown["REB"] / usual["REB"] == pytest.approx(
+        grown["MIN"] / usual["MIN"]
+    )  # same player, more minutes
+    shrunk = per_game(with_window(make_player(1), "last_7", 15, 3), "blend")
+    assert shrunk["MIN"] < usual["MIN"] - 1
+
+
+def test_blend_ignores_windows_without_minutes_and_tiny_seasons():
+    """ESPN lists a game with zero minutes for some players who sat out."""
+    usual = per_game(make_player(1), "blend")
+    assert per_game(with_window(make_player(1), "last_7", 0, 1), "blend") == usual
+    few = per_game(make_player(1, gp=3), "blend")
+    assert per_game(with_window(make_player(1, gp=3), "last_7", 40, 3), "blend") == few
 
 
 @pytest.mark.parametrize("seed", ["a", "b", "c"])

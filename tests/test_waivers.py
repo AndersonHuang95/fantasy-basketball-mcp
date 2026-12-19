@@ -10,8 +10,10 @@ import requests
 
 from conftest import NOW
 from fantasy_basketball_mcp import server
-from fantasy_basketball_mcp.analysis import analyze_trade, make_builder, pickup_status
+from fantasy_basketball_mcp.analysis import make_builder
+from fantasy_basketball_mcp.pickups import pickup_status
 from fantasy_basketball_mcp.season import NBA_TIMEZONE
+from fantasy_basketball_mcp.trade_tools import analyze_trade
 from fantasy_basketball_mcp.waivers import Waiver, fetch_waivers, parse_waivers
 
 
@@ -60,7 +62,7 @@ def test_trades_do_not_fill_a_spot_from_waivers(data):
     def fill_in(waivers):
         league = replace(data, waivers=waivers)
         give, receive = ["Player 100"], ["Player 201", "Player 202"]
-        result = analyze_trade(league, league.league.teams[0], give, receive, "season", None, NOW)
+        result = analyze_trade(league, league.league.teams[0], give, receive, "season", None, (), NOW)
         return result["partner"]["fills_open_spot_with"], result["basis"]
 
     assert fill_in({})[0] == ["Agent 0"]

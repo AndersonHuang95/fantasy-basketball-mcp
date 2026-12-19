@@ -80,6 +80,11 @@ PICKUP_SPREAD = 0.06
 BLEND_PROJECTION_GAMES = 10
 BLEND_RECENT_WEIGHT = 0.3
 BLEND_RECENT_MIN_GAMES = 3
+# The blend's per-minute production is then scaled to the minutes a player should get next:
+# these shares of each window's average, plus a constant. Reacts to a new role in days, not weeks.
+EXPECTED_MINUTES: dict[StatWindow, float] = {"season": 0.19, "last_30": 0.32, "last_15": 0.13, "last_7": 0.28}
+EXPECTED_MINUTES_BASE = 2.6
+MAX_MINUTES = 42.0
 
 SIMULATIONS = 4000
 # The win-probability range replays the matchup under this many versions of how
@@ -90,8 +95,19 @@ RANGE_SIMULATIONS = 250  # per scenario
 # narrower the range, the more accurate the forecast.
 HIGH_CONFIDENCE_WIDTH = 0.10
 MEDIUM_CONFIDENCE_WIDTH = 0.20
-# Differences smaller than this are treated as a wash in trade verdicts.
-MEANINGFUL_WIN_PROB_DELTA = 0.01
+
+# Trades. On past seasons the predicted direction was right 82% of the time for changes
+# of 6 points or more, but only 57% below 3 (backtest/trades.py).
+MEANINGFUL_WIN_PROB_DELTA = 0.03
+# A category is strong or weak by its chance to be won against the rest of the league.
+STRONG_CATEGORY = 0.60
+WEAK_CATEGORY = 0.25  # past teams this weak kept losing it, so it is a candidate to punt
+
+# Pickups. Past pickups delivered this share of the simulated gain, and gains below
+# the second number barely changed results (backtest/pickups.py).
+PICKUP_GAIN_KEPT = 0.4
+WORTHWHILE_PICKUP_GAIN = 0.06  # before shrinking
+PICKUP_SIMULATIONS = 2000
 
 REPLACEMENT_POOL_SIZE = 75  # most-owned free agents considered
 REPLACEMENT_SAMPLE = 5  # replacement level = mean of this many best ones

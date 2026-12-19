@@ -2,7 +2,7 @@
 
 import math
 import random
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
 from operator import mul
 
@@ -92,8 +92,17 @@ class MatchupOdds:
         return self.win + self.tie / 2
 
 
-def matchup_odds(mine: Sequence[Totals], theirs: Sequence[Totals], categories: Sequence[str]) -> MatchupOdds:
-    """Compare paired simulations; the matchup goes to whoever wins more categories."""
+def matchup_odds(
+    mine: Sequence[Totals],
+    theirs: Sequence[Totals],
+    categories: Sequence[str],
+    punted: Collection[str] = (),
+) -> MatchupOdds:
+    """Compare paired simulations; the matchup goes to whoever wins more categories.
+
+    Categories ``punted`` by the first team count as lost, so the matchup has to
+    be won with the others. Their own category odds are still reported.
+    """
     if len(mine) != len(theirs) or not mine:
         raise ValueError("Both teams need the same non-zero number of simulations.")
     wins = dict.fromkeys(categories, 0)
@@ -103,13 +112,13 @@ def matchup_odds(mine: Sequence[Totals], theirs: Sequence[Totals], categories: S
         margin = 0
         for cat in categories:
             x, y = a[cat], b[cat]
-            if x == y:
-                ties[cat] += 1
-            elif (x > y) != (cat in LOWER_IS_BETTER):
-                wins[cat] += 1
-                margin += 1
-            else:
+            won = x != y and (x > y) != (cat in LOWER_IS_BETTER)
+            wins[cat] += won
+            ties[cat] += x == y
+            if cat in punted:
                 margin -= 1
+            elif x != y:
+                margin += 1 if won else -1
         matchup_wins += margin > 0
         matchup_ties += margin == 0
     n = len(mine)

@@ -52,6 +52,8 @@ async def test_every_tool_is_read_only_and_documented():
         ("get_player", {"name": "player 100"}, "windows"),
         ("get_recent_activity", {}, "activity"),
         ("evaluate_trade", {"give": ["Player 103"], "receive": ["Player 200"]}, "verdict"),
+        ("suggest_pickups", {}, "advice"),
+        ("find_trades", {"partner_team_id": 2}, "summary"),
     ],
 )
 async def test_tools_return_data(tool, arguments, key):
