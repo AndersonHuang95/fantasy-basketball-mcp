@@ -13,6 +13,8 @@ An MCP server that reads an ESPN league, projects each team's week, and simulate
 | How is a trade judged, or found? | `trade_tools.py` |
 | When is an injured player back? Who has games left? | `outlook.py`, using ESPN's report from `injuries.py` |
 | Who is on waivers, and until when? | `waivers.py` |
+| What is the score right now? | `scores.py` |
+| How many adds are left? | `moves.py` |
 | Who starts each day, and what do they produce? | `lineup.py`, `projection.py` |
 | How likely is a player to sit out? | `attendance.py` |
 | How does that become a win probability and a range? | `simulation.py` |
@@ -81,6 +83,10 @@ The other decision tools are variations:
 - Picking the best of many options also picks the luckiest. Shrink the gain (`PICKUP_GAIN_KEPT`) before showing it.
 - ESPN can list a recent window with one game and zero minutes. Treat it as no data, not as a lost role.
 - Never assume another team is punting. `punt` applies to the user's team only, once they confirm it.
+- ESPN has two scores. `cumulativeScore` gains a day's games overnight; `cumulativeScoreLive` moves during games.
+  espn-api's `scoreboard` reads the first, so use `scores.fetch_score`. A game leaves the projection at tip-off, so a
+  late score loses it entirely.
+- ESPN's weekly add limit can be a daily allowance: 0.571 a day means 4 in a 7-day matchup. Use `MoveRules`.
 - espn-api's `free_agents` includes players on waivers without saying so. Check `LeagueData.waivers`.
 - If a tool guesses (say, an injury return date), include the guess in the result. The LLM can then check it and call
   again with a correction.

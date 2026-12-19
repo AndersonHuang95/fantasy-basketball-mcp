@@ -1,5 +1,6 @@
 """Tools as an MCP client sees them."""
 
+import datetime as dt
 import json
 from importlib.metadata import version
 from pathlib import Path
@@ -63,6 +64,29 @@ async def test_tools_return_data(tool, arguments, key):
 
 
 @pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("tool", "arguments", "scored"),
+    [
+        ("get_league_overview", {}, False),
+        ("get_standings", {}, False),
+        ("get_team_roster", {}, False),
+        ("get_matchup", {}, True),
+        ("project_matchup", {}, True),
+        ("get_free_agents", {}, False),
+        ("get_player", {"name": "player 100"}, False),
+        ("get_recent_activity", {}, False),
+        ("evaluate_trade", {"give": ["Player 103"], "receive": ["Player 200"]}, False),
+        ("suggest_pickups", {}, True),
+        ("find_trades", {"partner_team_id": 2}, False),
+    ],
+)
+async def test_every_result_says_how_old_its_data_is(tool, arguments, scored):
+    as_of = (await call(tool, **arguments))["as_of"]
+    assert set(as_of) == ({"league", "score"} if scored else {"league"})
+    assert all(dt.datetime.fromisoformat(t).tzinfo for t in as_of.values())
+
+
+@pytest.mark.anyio
 async def test_bad_input_is_explained():
     assert "Valid teams" in await call("get_team_roster", team_id=77)
     assert "No NBA player" in await call("get_player", name="Nobody Here")
@@ -73,7 +97,7 @@ async def test_network_failure_is_explained(monkeypatch, league):
     def offline(*_, **__):
         raise requests.ConnectionError("secret-url")
 
-    monkeypatch.setattr(league, "scoreboard", offline)
+    monkeypatch.setattr(league.espn_request, "league_get", offline)
     message = await call("get_matchup")
     assert "Could not reach ESPN" in message
     assert "secret-url" not in message

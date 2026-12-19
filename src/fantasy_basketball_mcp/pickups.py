@@ -205,11 +205,14 @@ def suggest_pickups(
     can_drop = len(roster) < data.roster_spots or any(p.player_id not in protected for p in roster)
     worth_it = [p for p in (*free, *claims) if p.worth_a_move]
     named = {p.add.name for p in (*free, *claims)} | {p.name for p in roster}
+    moves = data.move_summary(team.team_id)
     return {
+        "as_of": sides.as_of,
         "matchup_period": sides.matchup_period,
         "days_remaining": len(sides.periods),
         "win_probability_now": round(week.odds(roster).win_share, 3),
-        "advice": _advice(free, claims, bool(worth_it), can_drop),
+        "moves": moves,
+        "advice": _no_adds_left(moves) or _advice(free, claims, bool(worth_it), can_drop),
         "free_agents": [describe(p) for p in free],
         "on_waivers": [describe(p) for p in claims],
         "basis": (
@@ -250,6 +253,18 @@ def _gain(pickup: Pickup, categories: Sequence[str]) -> dict[str, Any]:
         ),
         "category_changes": {c: round(v, 3) for c, v in change.items() if abs(v) >= CATEGORY_CHANGE_SHOWN},
     }
+
+
+def _no_adds_left(moves: Mapping[str, int | None] | None) -> str | None:
+    if not moves or moves["left_this_matchup"] != 0:
+        return None
+    used, limit, season = (moves[k] for k in ("used_this_matchup", "limit_this_matchup", "season_limit"))
+    if limit is not None and used is not None and used >= limit:
+        return (
+            f"No adds left in this matchup: {used} of {limit} used. ESPN will refuse another until the next "
+            "matchup starts, so the players below are for reference only."
+        )
+    return f"No adds left this season: all {season} used. The players below are for reference only."
 
 
 def _advice(free: Sequence[Pickup], claims: Sequence[Pickup], worth_it: bool, can_drop: bool) -> str:

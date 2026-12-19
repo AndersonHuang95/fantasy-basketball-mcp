@@ -21,7 +21,7 @@ from .constants import (
 from .espn import LeagueData
 from .espn_types import EspnPlayer
 from .projection import PlayerOutlook, to_components
-from .season import BEFORE_SEASON, NBA_TIMEZONE, ScoringPeriod, days_after
+from .season import BEFORE_SEASON, ScoringPeriod, days_after
 from .valuation import Baseline, projection_rates
 
 HEALTHY_STATUSES = frozenset({None, "", "ACTIVE", "NORMAL", "PROBABLE"})
@@ -183,7 +183,3 @@ def parse_return_dates(raw: Mapping[str, str] | None, known_names: Iterable[str]
         except ValueError as exc:
             raise ValueError(f"return_dates: {value!r} for {name} is not a YYYY-MM-DD date.") from exc
     return parsed
-
-
-def now_eastern() -> dt.datetime:
-    return dt.datetime.now(tz=NBA_TIMEZONE)

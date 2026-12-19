@@ -9,9 +9,10 @@ from .confidence import describe_confidence
 from .constants import StatWindow
 from .espn import LeagueData
 from .espn_types import CategoryScores, EspnPlayer, EspnTeam
-from .outlook import OutlookBuilder, OutlookNote, now_eastern, parse_return_dates
+from .outlook import OutlookBuilder, OutlookNote, parse_return_dates
 from .projection import PlayerOutlook, TeamProjection, project_team
-from .season import MatchupPeriod, ScoringPeriod, day_range, days_after
+from .scores import MatchupScore, fetch_score
+from .season import MatchupPeriod, ScoringPeriod, day_range, days_after, now_eastern
 from .simulation import (
     category_totals,
     matchup_odds,
@@ -116,34 +117,17 @@ class TeamForecast:
     guesses: tuple[str, ...]
 
 
-@dataclass(frozen=True)
-class MatchupScore:
-    """The opponent, and the category totals each side has already scored."""
-
-    opponent: EspnTeam
-    mine: Mapping[str, float]
-    theirs: Mapping[str, float]
+def _scores(cats: CategoryScores) -> dict[str, float]:
+    return {c: float(v["score"]) for c, v in cats.items() if v.get("score") is not None}
 
 
-def find_matchup(data: LeagueData, team_id: int, matchup_period: MatchupPeriod) -> MatchupScore:
-    for m in data.league.scoreboard(matchup_period):
-        home = getattr(m.home_team, "team_id", m.home_team)
-        away = getattr(m.away_team, "team_id", m.away_team)
-        if team_id not in (home, away):
-            continue
-        is_home = home == team_id
-        opponent = m.away_team if is_home else m.home_team
-        if isinstance(opponent, int):
-            raise ValueError("That team has a bye in this matchup period.")
-        mine, theirs = (
-            (m.home_team_cats, m.away_team_cats) if is_home else (m.away_team_cats, m.home_team_cats)
-        )
-        return MatchupScore(opponent, _scores(mine), _scores(theirs))
-    raise ValueError("No matchup found for that team and period (bye week or schedule not published).")
-
-
-def _scores(cats: CategoryScores | None) -> dict[str, float]:
-    return {c: float(v["score"]) for c, v in (cats or {}).items() if v.get("score") is not None}
+def as_of(data: LeagueData, score: MatchupScore) -> dict[str, str]:
+    """When the league and the score were fetched. The score is never cached."""
+    return {
+        **data.as_of(),
+        "score": score.fetched_at.isoformat(timespec="seconds"),
+        **({"score_note": score.note} if score.note else {}),
+    }
 
 
 @dataclass(frozen=True)
@@ -155,6 +139,7 @@ class MatchupSides:
     periods: tuple[ScoringPeriod, ...]  # today onward
     mine: TeamForecast
     theirs: TeamForecast
+    as_of: Mapping[str, str]
 
 
 def forecast_sides(
@@ -166,13 +151,16 @@ def forecast_sides(
         raise ValueError(f"Matchup {matchup_period} is already over; use get_matchup for its final score.")
     all_periods = data.calendar.days_in_matchup(matchup_period)
     periods = tuple(p for p in all_periods if p >= builder.today)
-    score = find_matchup(data, team.team_id, matchup_period)
+    score = fetch_score(data.league, team.team_id, matchup_period)
+    if score.opponent is None:
+        raise ValueError("That team has a bye in this matchup period.")
     return MatchupSides(
         matchup_period,
         all_periods,
         periods,
-        _forecast_team(data, team, score.mine, periods, builder),
-        _forecast_team(data, score.opponent, score.theirs, periods, builder),
+        _forecast_team(data, team, _scores(score.mine), periods, builder),
+        _forecast_team(data, score.opponent, _scores(score.theirs), periods, builder),
+        as_of(data, score),
     )
 
 
@@ -229,6 +217,7 @@ def forecast_matchup(
     # Two separate estimates, so keep the headline number inside its own range.
     low, high = min(low, odds.win), max(high, odds.win)
     return {
+        "as_of": sides.as_of,
         "matchup_period": sides.matchup_period,
         "dates": {
             "start": str(data.calendar.date_of(sides.all_periods[0])),

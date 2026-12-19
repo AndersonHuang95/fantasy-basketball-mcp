@@ -15,7 +15,7 @@ from .season import MatchupPeriod, ScoringPeriod
 ProSchedule = Mapping[int, Mapping[str, Sequence[Mapping[str, Any]]]]
 
 # Category -> score, e.g. {"PTS": {"score": 360.0, "result": "WIN"}}. Also holds
-# unscored FGM/FGA/FTM/FTA. None before the matchup starts.
+# unscored FGM/FGA/FTM/FTA. Empty before the matchup starts.
 CategoryScores = Mapping[str, Mapping[str, Any]]
 
 
@@ -45,15 +45,6 @@ class EspnTeam(Protocol):
     ties: int
 
 
-class EspnMatchup(Protocol):
-    # A side with no team (a bye) is the int 0.
-    home_team: EspnTeam | int
-    away_team: EspnTeam | int
-    home_team_cats: CategoryScores | None
-    away_team_cats: CategoryScores | None
-    winner: str  # "UNDECIDED" until the matchup ends
-
-
 class EspnActivity(Protocol):
     date: int  # epoch milliseconds
     actions: Sequence[tuple[Any, str, str, str]]  # (team, action, player name, position)
@@ -67,8 +58,6 @@ class EspnSettings(Protocol):
     playoff_team_count: int
     trade_deadline: int  # epoch milliseconds; 0 if none
     faab: bool
-    acquisition_limit: int | None
-    matchup_acquisition_limit: float | None
 
 
 class EspnLeague(Protocol):
@@ -83,7 +72,6 @@ class EspnLeague(Protocol):
 
     def get_team_data(self, team_id: int) -> EspnTeam | None: ...
     def standings(self) -> Sequence[EspnTeam]: ...
-    def scoreboard(self, matchupPeriod: MatchupPeriod | None = None) -> Sequence[EspnMatchup]: ...
     def free_agents(self, *, size: int = 50, position: str | None = None) -> Sequence[EspnPlayer]: ...
     def recent_activity(self, size: int = 25) -> Sequence[EspnActivity]: ...
     def player_info(

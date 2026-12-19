@@ -1,9 +1,10 @@
 """Fetching a league from ESPN and caching it."""
 
+import datetime as dt
 import logging
 import threading
 import time
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from functools import partial
 from types import SimpleNamespace
@@ -24,7 +25,8 @@ from .constants import (
 )
 from .espn_types import EspnLeague, ProSchedule
 from .injuries import InjuryReport, fetch_injuries
-from .season import MatchupPeriod, ScoringPeriod, SeasonCalendar
+from .moves import MoveRules, TeamMoves, parse_rules, parse_team_moves, summarize_moves
+from .season import MatchupPeriod, ScoringPeriod, SeasonCalendar, now_eastern
 from .waivers import Waiver, fetch_waivers
 
 log = logging.getLogger("fantasy-basketball-mcp")
@@ -51,19 +53,37 @@ class LeagueData:
     categories: tuple[str, ...]
     unsupported_categories: tuple[str, ...]
     calendar: SeasonCalendar
+    move_rules: MoveRules
+    team_moves: Mapping[int, TeamMoves]  # by team id
+    fetched_at: dt.datetime
     injuries: Mapping[int, InjuryReport] | None = None  # by player id; None if unavailable
     waivers: Mapping[int, Waiver] | None = None  # by player id; None if unavailable
+
+    def as_of(self) -> dict[str, str]:
+        """When this copy was fetched. ESPN itself may be behind."""
+        return {"league": self.fetched_at.isoformat(timespec="seconds")}
+
+    def move_summary(self, team_id: int | None) -> dict[str, int | None] | None:
+        """Adds a team has used and has left, or None if unknown."""
+        moves = self.team_moves.get(team_id) if team_id is not None else None
+        current = self.league.currentMatchupPeriod
+        try:
+            days = len(self.calendar.days_in_matchup(current))
+        except ValueError:  # the season is over
+            return None
+        return summarize_moves(self.move_rules, moves, current, days) if moves else None
 
 
 def fetch_league(config: Config) -> LeagueData:
     """Load a league, translating failures into messages users can act on."""
+    fetched_at = now_eastern()
     try:
         league = League(
             league_id=config.league_id, year=config.year, espn_s2=config.espn_s2, swid=config.swid
         )
         # espn-api attaches a stdout log handler; stdout is the MCP channel.
         logging.getLogger("nba league").handlers.clear()
-        raw = league.espn_request.league_get(params={"view": "mSettings"})
+        raw = league.espn_request.league_get(params={"view": ["mSettings", "mTeam"]})
     except ESPNAccessDenied as exc:
         raise LeagueError(
             f"ESPN denied access. This league is private and needs a current ESPN login. {SETUP_HINT}"
@@ -77,7 +97,15 @@ def fetch_league(config: Config) -> LeagueData:
     except requests.RequestException as exc:
         raise LeagueError("Could not reach ESPN. Check your connection and try again.") from exc
     try:
-        return build_league_data(league, config, raw["settings"], fetch_injuries(), fetch_waivers(league))
+        return build_league_data(
+            league,
+            config,
+            raw["settings"],
+            raw.get("teams", ()),
+            fetch_injuries(),
+            fetch_waivers(league),
+            fetched_at,
+        )
     except ValueError as exc:
         raise LeagueError(str(exc)) from exc
 
@@ -86,8 +114,10 @@ def build_league_data(
     league: EspnLeague,
     config: Config,
     settings: Mapping[str, Any],
+    teams: Iterable[Mapping[str, Any]],
     injuries: Mapping[int, InjuryReport] | None = None,
     waivers: Mapping[int, Waiver] | None = None,
+    fetched_at: dt.datetime | None = None,
 ) -> LeagueData:
     counts = {
         POSITION_MAP.get(int(slot), ""): int(count)
@@ -113,6 +143,9 @@ def build_league_data(
             {MatchupPeriod(int(k)): tuple(int(w) for w in weeks) for k, weeks in schedule.items()},
             league.finalScoringPeriod,
         ),
+        move_rules=parse_rules(settings),
+        team_moves=parse_team_moves(teams),
+        fetched_at=fetched_at or now_eastern(),
         injuries=injuries,
         waivers=waivers,
     )

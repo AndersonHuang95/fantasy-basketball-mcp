@@ -26,12 +26,12 @@ keychain, not in a config file.
 | Tool | What it answers |
 | --- | --- |
 | `project_matchup` | Win probability for this week or a future one, overall and per category, with a range and a confidence level. Starts from the live score. |
-| `suggest_pickups` | The best add/drop right now: a realistic gain in this week's win chance, who to drop, what that costs over the season, and whether the player's role is growing. |
+| `suggest_pickups` | The best add/drop right now: a realistic gain in this week's win chance, who to drop, what that costs over the season, whether the player's role is growing, and how many adds you have left. |
 | `evaluate_trade` | **Experimental.** How a trade changes **both** teams' chances, in the regular season and the playoffs, and what it does to each team's strengths. |
 | `find_trades` | **Experimental.** Trades expected to help both teams, with facts for an honest pitch. |
 | `get_team_roster` | Player stats, z-scores and injuries, plus projected category strengths ranked against the league. |
 | `get_free_agents` | Browse available players, ranked by recent production. Players on waivers are listed apart, with the date they clear and the games left after it. |
-| `get_matchup` | Live or final category score. |
+| `get_matchup` | Live or final category score, including games in progress. |
 | `get_player` | One player across season, last 7/15/30 days and projection, with news. |
 | `get_league_overview`, `get_standings`, `get_recent_activity` | League settings, records and transactions. |
 
@@ -117,6 +117,8 @@ To check this on your own league, see [backtest/](https://github.com/AndersonHua
 - Models the nine standard categories. Others your league scores are listed as `unsupported_categories`.
 - Matchup weeks are assumed to run Monday to Sunday.
 - Points leagues can use the lookup tools, but not `get_team_roster`, `project_matchup`, or the pickup and trade tools.
+- While a game is in progress, its stats so far count but the rest of it does not, so evening forecasts run a little low
+  for teams that are still playing.
 
 ## Configuration
 
@@ -128,7 +130,7 @@ To check this on your own league, see [backtest/](https://github.com/AndersonHua
 | `ESPN_TEAM_ID` | Your default team. |
 | `ESPN_S2`, `ESPN_SWID` | ESPN cookies for private leagues. Set both or neither. |
 | `ESPN_SEASON` | Year the season **ends** (2026-27 is `2027`). Defaults from today's date. |
-| `ESPN_CACHE_SECONDS` | How long league data is reused between calls (default `60`). |
+| `ESPN_CACHE_SECONDS` | How long league data is reused between calls (default `60`). The score is always fetched fresh. |
 
 `fantasy-basketball-mcp doctor` checks your configuration, and `logout` deletes it. ESPN cookies expire from time to
 time; run `setup` again if access is denied.
@@ -152,6 +154,30 @@ uv run fantasy-basketball-mcp setup   # run from this checkout
 New to the code? Start with [ARCHITECTURE.md](https://github.com/AndersonHuang95/fantasy-basketball-mcp/blob/main/ARCHITECTURE.md).
 
 ESPN's API is unofficial and can change without notice. Built on [`espn-api`](https://github.com/cwendt94/espn-api).
+
+## Version log
+
+Newest first. Forecast error is the average squared miss on past matchups; lower is better, and always saying 50%
+scores 0.25.
+
+### 0.2.0 (beta)
+
+| Forecast error | Before | Now |
+| --- | --- | --- |
+| Start of the week | 0.2199 | 0.2156 |
+| Three days left | 0.1415 | 0.1392 |
+
+- **Forecasts:** averages are now scaled to the minutes a player should get next, so a new role shows up in days. This
+  is the change measured above.
+- **Pickups:** added `suggest_pickups`. Players on waivers are listed apart from free agents, with the date they clear.
+- **Trades:** added `find_trades`. `evaluate_trade` now covers the regular season and playoffs separately, injured
+  reserve, strong and weak categories, and punting.
+- **Live scores:** scores now include today's games. They used to stop at the end of the previous day, so forecasts lost
+  every game from tip-off until ESPN's overnight update.
+- **Move limits:** pickups show how many adds you have used and have left, and say so when there are none.
+- **Data age:** every result has an `as_of` time.
+- **First public code:** matchup win probability with a range and confidence level, two-sided trades, league lookups,
+  and guided setup.
 
 ## License
 

@@ -1,10 +1,12 @@
 """A small fake ESPN league, shaped like the espn-api objects the server reads."""
 
 import datetime as dt
+import json
 from types import SimpleNamespace as NS
 
 import keyring
 import pytest
+from espn_api.basketball.constant import STATS_MAP
 from keyring.backend import KeyringBackend
 
 from fantasy_basketball_mcp.config import Config
@@ -50,6 +52,12 @@ def make_team(tid, roster, owner="{AAAAAAAA-0000-0000-0000-000000000000}"):
     )  # fmt: skip
 
 
+def raw_score(cats):
+    """A category score as ESPN sends it, keyed by stat id."""
+    ids = {name: stat_id for stat_id, name in STATS_MAP.items()}
+    return {"scoreByStat": {ids[c]: {"score": v, "result": "TIE"} for c, v in cats.items()} if cats else None}
+
+
 class FakeLeague:
     """Four teams; everyone plays for BOS, which plays every other day."""
 
@@ -74,6 +82,8 @@ class FakeLeague:
             "PTS": 100, "REB": 40, "AST": 25, "STL": 8, "BLK": 5, "3PM": 12, "TO": 14,
             "FGM": 38, "FGA": 80, "FTM": 18, "FTA": 22, "FG%": 0.475, "FT%": 0.818,
         }  # fmt: skip
+        self.live = {}  # team id -> score, where it differs from ``banked``
+        self.espn_request = NS(league_get=self.league_get)
 
     def get_team_data(self, team_id):
         return next((t for t in self.teams if t.team_id == team_id), None)
@@ -81,14 +91,25 @@ class FakeLeague:
     def standings(self):
         return self.teams
 
-    def scoreboard(self, matchup=None):
-        live = matchup in (None, self.currentMatchupPeriod)
-        cats = {c: {"score": v, "result": "TIE"} for c, v in self.banked.items()} if live else None
-        a, b, c, d = self.teams
-        return [
-            NS(home_team=h, away_team=w, home_team_cats=cats, away_team_cats=cats, winner="UNDECIDED")
-            for h, w in ((a, b), (c, d))
-        ]
+    def league_get(self, params=None, headers=None):
+        """ESPN's raw scoreboard. ``live`` holds a team's score during games; None if ESPN sends none."""
+        wanted = json.loads(headers["x-fantasy-filter"])["schedule"]["filterMatchupPeriodIds"]["value"][0]
+        current = wanted == self.currentMatchupPeriod
+
+        def side(team_id):
+            live = self.live.get(team_id, self.banked)
+            return {
+                "teamId": team_id,
+                "cumulativeScore": raw_score(self.banked if wanted <= self.currentMatchupPeriod else None),
+                "cumulativeScoreLive": raw_score(live) if current and live is not None else None,
+            }
+
+        return {
+            "schedule": [
+                {"matchupPeriodId": wanted, "winner": "UNDECIDED", "home": side(h), "away": side(a)}
+                for h, a in ((1, 2), (3, 4))
+            ]
+        }
 
     def free_agents(self, size=50, position=None):
         return self.agents[:size]
@@ -100,11 +121,31 @@ class FakeLeague:
         return [NS(date=tipoff_ms(59), actions=[(self.teams[0], "DROPPED", "Player 1", "")])]
 
 
+def raw_teams(used=1):
+    """Each team's moves, as ESPN sends them. ``used`` is for the current matchup."""
+    return [
+        {
+            "id": t,
+            "waiverRank": t,
+            "transactionCounter": {
+                "acquisitions": 10 + used,
+                "matchupAcquisitionTotals": {"8": 4, "9": used},
+            },
+        }
+        for t in range(1, 5)
+    ]
+
+
 def league_settings(slots=None):
     return {
         "rosterSettings": {"lineupSlotCounts": slots or {"0": 1, "5": 1, "11": 1, "12": 1, "13": 1, "4": 0}},
         "scoringSettings": {"scoringItems": [{"statId": s} for s in (0, 1, 2, 3, 6, 11, 17, 19, 20)]},
         "scheduleSettings": {"matchupPeriods": {str(i): [i] for i in range(1, 15)}},
+        "acquisitionSettings": {
+            "acquisitionLimit": -1,
+            "matchupAcquisitionLimit": 4 / 7,
+            "matchupLimitPerScoringPeriod": True,
+        },
     }
 
 
@@ -115,7 +156,9 @@ def league():
 
 @pytest.fixture
 def data(league):
-    return build_league_data(league, Config(league_id=1, year=YEAR, team_id=1), league_settings())
+    return build_league_data(
+        league, Config(league_id=1, year=YEAR, team_id=1), league_settings(), raw_teams()
+    )
 
 
 class MemoryKeyring(KeyringBackend):

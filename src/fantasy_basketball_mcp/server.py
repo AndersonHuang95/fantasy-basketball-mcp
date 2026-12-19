@@ -17,13 +17,14 @@ from mcp.server.fastmcp import FastMCP
 from mcp.types import ToolAnnotations
 from pydantic import Field
 
-from .analysis import category_profile, forecast_matchup, make_builder, require_category_league
+from .analysis import as_of, category_profile, forecast_matchup, make_builder, require_category_league
 from .config import SETUP_HINT
 from .constants import COUNTING_CATS, NON_STARTING_SLOTS, RATIO_CATS, WINDOW_SUFFIX, Position, StatWindow
 from .espn import LeagueCache, LeagueData
 from .espn_types import EspnPlayer, EspnTeam
 from .pickups import pickup_status
 from .pickups import suggest_pickups as rank_suggestions
+from .scores import fetch_score
 from .season import MatchupPeriod
 from .trade_tools import analyze_trade
 from .trade_tools import find_trades as search_trades
@@ -69,13 +70,16 @@ mcp = FastMCP(
         "get_league_overview to learn team ids.\n"
         "- Weekly outlook or 'will I win': project_matchup.\n"
         "- Who to pick up or drop this week: suggest_pickups. Give realistic_gain, the drop, the cost if kept all "
-        "season and any waiver date, and say so when standing pat is fine.\n"
+        "season and any waiver date, and say so when standing pat is fine. If moves.left_this_matchup is 0, lead "
+        "with that and follow advice, which says whether the limit is weekly or for the season.\n"
         "- Browsing available players: get_free_agents. Players under on_waivers cannot be added yet; always give "
         "the clear date and say that a claim can fail.\n"
         "- A specific trade: evaluate_trade, which models BOTH teams. Trade ideas: find_trades. Report both sides, "
         "and do not judge a trade by adding up z-scores. A pitch must mention what the partner gives up.\n"
         "- z_scores are per game and league-relative (0 = average rostered player, positive helps, TO already "
         "flipped).\n"
+        "as_of says when the data was fetched from ESPN. The score includes games in progress, but not what is left "
+        "of them; pass on any score_note.\n"
         "Results list their assumptions, mostly about injuries. ESPN's return dates are the earliest plausible "
         "ones. If a comment says there is no timetable, or a date is marked as a guess, check current news (web "
         "search if you have it) and call again with return_dates.\n"
@@ -190,10 +194,11 @@ def _by_value(summary: Mapping[str, Any]) -> float:
 
 @_tool
 def get_league_overview() -> dict[str, Any]:
-    """League settings, scored categories, lineup slots, and every team's id and name. Call this first."""
+    """League settings, categories, lineup slots, adds left, and every team's id and name. Call this first."""
     data = _cache.get()
     league, s = data.league, data.league.settings
     return {
+        "as_of": data.as_of(),
         "league_name": s.name,
         "season": data.config.year,
         "scoring_type": s.scoring_type,
@@ -208,9 +213,8 @@ def get_league_overview() -> dict[str, Any]:
         "playoff_teams": s.playoff_team_count,
         "trade_deadline_utc": _iso(s.trade_deadline),
         "uses_faab_waivers": s.faab,
-        "acquisition_limit": s.acquisition_limit,
-        "matchup_acquisition_limit": s.matchup_acquisition_limit,
         "my_team_id": data.config.team_id,
+        "my_moves": data.move_summary(data.config.team_id),
         "teams": [{"team_id": t.team_id, "name": t.team_name, "abbrev": t.team_abbrev} for t in league.teams],
     }
 
@@ -218,7 +222,9 @@ def get_league_overview() -> dict[str, Any]:
 @_tool
 def get_standings() -> dict[str, Any]:
     """League standings with each team's W-L-T record, ordered by rank."""
+    data = _cache.get()
     return {
+        "as_of": data.as_of(),
         "standings": [
             {
                 "rank": rank,
@@ -228,8 +234,8 @@ def get_standings() -> dict[str, Any]:
                 "losses": t.losses,
                 "ties": t.ties,
             }
-            for rank, t in enumerate(_cache.get().league.standings(), start=1)
-        ]
+            for rank, t in enumerate(data.league.standings(), start=1)
+        ],
     }
 
 
@@ -246,6 +252,7 @@ def get_team_roster(team_id: TeamIdArg = None, stat_window: WindowArg = "season"
     builder = make_builder(data, stat_window)
     players = [_player_summary(p, stat_window, builder.baseline) for p in team.roster]
     return {
+        "as_of": data.as_of(),
         "team": {
             "team_id": team.team_id,
             "name": team.team_name,
@@ -266,30 +273,22 @@ MatchupArg = Annotated[
 def get_matchup(team_id: TeamIdArg = None, matchup_period: MatchupArg = None) -> dict[str, Any]:
     """Live or final category score for a matchup. For a forecast, use project_matchup."""
     data = _cache.get()
-    league, team = data.league, _resolve_team(data, team_id)
-    for m in league.scoreboard(_matchup(matchup_period)):
-        home_id = getattr(m.home_team, "team_id", m.home_team)
-        away_id = getattr(m.away_team, "team_id", m.away_team)
-        if team.team_id not in (home_id, away_id):
-            continue
-        is_home = home_id == team.team_id
-        mine, theirs = (
-            (m.home_team_cats, m.away_team_cats) if is_home else (m.away_team_cats, m.home_team_cats)
-        )
-        opponent = m.away_team if is_home else m.home_team
-        return {
-            "matchup_period": matchup_period or league.currentMatchupPeriod,
-            "my_team": team.team_name,
-            "opponent": getattr(opponent, "team_name", "BYE"),
-            "opponent_team_id": getattr(opponent, "team_id", None),
-            "winner": m.winner,
-            "categories": {
-                cat: {"mine": a["score"], "theirs": b["score"], "result": a["result"]}
-                for cat in data.categories
-                if (a := (mine or {}).get(cat)) and (b := (theirs or {}).get(cat))
-            },
-        }
-    raise ValueError("No matchup found for that team and period (bye week or schedule not published).")
+    team = _resolve_team(data, team_id)
+    number = _matchup(matchup_period) or data.league.currentMatchupPeriod
+    score = fetch_score(data.league, team.team_id, number)
+    return {
+        "as_of": as_of(data, score),
+        "matchup_period": number,
+        "my_team": team.team_name,
+        "opponent": score.opponent.team_name if score.opponent else "BYE",
+        "opponent_team_id": score.opponent.team_id if score.opponent else None,
+        "winner": score.winner,
+        "categories": {
+            cat: {"mine": a["score"], "theirs": b["score"], "result": a["result"]}
+            for cat in data.categories
+            if (a := score.mine.get(cat)) and (b := score.theirs.get(cat))
+        },
+    }
 
 
 @_tool
@@ -337,6 +336,8 @@ def get_free_agents(
         reverse=True,
     )
     return {
+        "as_of": data.as_of(),
+        "moves": data.move_summary(data.config.team_id),
         "stat_window": stat_window,
         "position_filter": position,
         "pool_size_searched": len(pool),
@@ -371,6 +372,7 @@ def get_player(
         if (stats := per_game(player, window))
     }
     return {
+        "as_of": data.as_of(),
         "player_id": player.playerId,
         "name": player.name,
         "position": player.position,
@@ -399,7 +401,9 @@ def get_recent_activity(
     limit: Annotated[int, Field(ge=1, le=50, description="Number of recent activity items.")] = 25,
 ) -> dict[str, Any]:
     """Recent league transactions: adds, drops and trades. Shows what rivals are targeting."""
+    data = _cache.get()
     return {
+        "as_of": data.as_of(),
         "activity": [
             {
                 "date_utc": _iso(activity.date),
@@ -408,8 +412,8 @@ def get_recent_activity(
                     for team, action, player, _position in activity.actions
                 ],
             }
-            for activity in _cache.get().league.recent_activity(size=limit)
-        ]
+            for activity in data.league.recent_activity(size=limit)
+        ],
     }
 
 
@@ -424,7 +428,8 @@ def suggest_pickups(
     """The best single add/drop for the current matchup, ranked by this week's win probability.
 
     Each suggestion names who to drop, a realistic gain, the cost if the swap is kept all season, and
-    whether the player's role is changing. worth_a_move=false means too small to matter. Players under
+    whether the player's role is changing. worth_a_move=false means too small to matter. moves shows
+    how many adds are left; with none, the suggestions are for reference only. Players under
     on_waivers need a claim that can fail, and only their games after clearing count.
     """
     data = _cache.get()
@@ -451,7 +456,8 @@ def evaluate_trade(
     """
     data = _cache.get()
     team = _resolve_team(data, team_id)
-    return analyze_trade(data, team, give, receive, stat_window, return_dates, punt or [])
+    result = analyze_trade(data, team, give, receive, stat_window, return_dates, punt or [])
+    return {"as_of": data.as_of(), **result}
 
 
 @_tool
@@ -474,4 +480,5 @@ def find_trades(
     if partner_team_id is not None:
         _resolve_team(data, partner_team_id)
     team = _resolve_team(data, team_id)
-    return search_trades(data, team, partner_team_id, untouchable or [], punt or [], return_dates, limit)
+    result = search_trades(data, team, partner_team_id, untouchable or [], punt or [], return_dates, limit)
+    return {"as_of": data.as_of(), **result}

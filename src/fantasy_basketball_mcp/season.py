@@ -16,6 +16,10 @@ MatchupPeriod = NewType("MatchupPeriod", int)  # one head-to-head matchup, usual
 BEFORE_SEASON = ScoringPeriod(0)  # as a start or end date, means "does not apply"
 
 
+def now_eastern() -> dt.datetime:
+    return dt.datetime.now(tz=NBA_TIMEZONE)
+
+
 def days_after(period: ScoringPeriod, days: int) -> ScoringPeriod:
     return ScoringPeriod(period + days)
 

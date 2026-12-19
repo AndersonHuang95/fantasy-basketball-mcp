@@ -2,7 +2,6 @@
 
 import datetime as dt
 from dataclasses import replace
-from types import SimpleNamespace as NS
 
 import pytest
 
@@ -57,14 +56,7 @@ def test_win_probability_comes_with_a_range_and_confidence(data):
 
 def test_decided_week_has_high_confidence_unless_something_is_guessed(data):
     team = data.league.teams[0]
-    data.league.scoreboard = lambda _=None: [
-        NS(
-            home_team=team,
-            away_team=data.league.teams[1],
-            home_team_cats={c: {"score": v * 9 if c != "TO" else 0} for c, v in data.league.banked.items()},
-            away_team_cats={c: {"score": v} for c, v in data.league.banked.items()},
-        )
-    ]
+    data.league.live[1] = {c: v * 9 if c != "TO" else 0 for c, v in data.league.banked.items()}
     sure = forecast_matchup(data, team, None, "season", None, NOW)
     assert (sure["win_probability"], sure["confidence"]["level"]) == (1.0, "high")
     team.roster[0].injuryStatus = "OUT"
