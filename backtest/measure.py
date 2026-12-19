@@ -23,7 +23,7 @@ from fantasy_basketball_mcp.constants import (
     SHARED_RATE_ERROR,
 )
 from fantasy_basketball_mcp.projection import to_components
-from history import Player, average, downloaded_seasons, known_rates, players
+from history import Player, average, known_rates, players, seasons_from_command_line
 
 REGULAR_MINUTES = 20
 REGULAR_GAMES = 25
@@ -135,7 +135,7 @@ def least_squares(rows: list[tuple[list[float], float]]) -> list[float]:
 
 
 def main() -> None:
-    seasons = downloaded_seasons("players")
+    seasons = seasons_from_command_line("players", __doc__)
     everyone = [p for season in seasons for p in players(season).values()]
     logs = [[box for _, box in played(p)] for p in everyone]
     regulars = [g for g in logs if len(g) >= REGULAR_GAMES and fmean(b["MIN"] for b in g) >= REGULAR_MINUTES]

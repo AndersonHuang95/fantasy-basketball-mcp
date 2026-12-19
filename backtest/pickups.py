@@ -23,12 +23,12 @@ from history import (
     Box,
     add_up,
     average,
-    downloaded_seasons,
     known_rates,
     league,
     missed_in_a_row,
     players,
     scored,
+    seasons_from_command_line,
 )
 from replay import (
     BENCHED,
@@ -185,7 +185,10 @@ def show(name: str, trials: list[Trial], value: Callable[[Trial], tuple[float, f
 
 def main() -> None:
     jobs = [
-        (s, mp) for s in downloaded_seasons("league") for mp in league(s).matchup_days if mp >= FIRST_MATCHUP
+        (s, mp)
+        for s in seasons_from_command_line("league", __doc__)
+        for mp in league(s).matchup_days
+        if mp >= FIRST_MATCHUP
     ]
     with ProcessPoolExecutor(WORKERS) as pool:
         trials = list(itertools.chain.from_iterable(pool.map(replay_pickups, *zip(*jobs, strict=True))))

@@ -10,7 +10,7 @@ from .constants import (
     DISPERSION,
     MINUTES_SPREAD,
     PICKUP_BOOST_PER_DAY,
-    PICKUP_SPREAD,
+    PICKUP_SPREAD_PER_DAY,
     RATE_ERROR,
     SHARED_RATE_ERROR,
 )
@@ -92,14 +92,15 @@ class TeamProjection:
         """Add what players picked up during the next ``days`` usually contribute."""
         if days <= 0:
             return self
-        boost = PICKUP_BOOST_PER_DAY * min(days, DAYS_PER_WEEK)
+        counted = min(days, DAYS_PER_WEEK)
+        boost, spread = PICKUP_BOOST_PER_DAY * counted, PICKUP_SPREAD_PER_DAY * counted
         return replace(
             self,
             mean={c: v * (1 + boost) for c, v in self.mean.items()},
             luck=_combine(
                 lambda a, b: (
                     self.luck[a][b]
-                    + PICKUP_SPREAD**2 * self.mean[a] * self.mean[b]
+                    + spread**2 * self.mean[a] * self.mean[b]
                     + (boost * self.mean[a] if a == b else 0.0)
                 )
             ),

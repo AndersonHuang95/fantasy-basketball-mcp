@@ -18,7 +18,7 @@ from fantasy_basketball_mcp.season import DAYS_PER_WEEK
 from fantasy_basketball_mcp.trade import TimeFrame
 from fantasy_basketball_mcp.trade_search import Candidate, search, typical_week
 from fantasy_basketball_mcp.trade_tools import FINALISTS_PER_PARTNER, MIN_SHARED_GAIN, pick_finalists
-from history import STAT_IDS, Box, add_up, downloaded_seasons, league, players
+from history import STAT_IDS, Box, add_up, league, players, seasons_from_command_line
 from replay import WORKERS, league_baseline, margin_of_error, outcome, outlooks
 
 SNAPSHOTS = (6, 10, 14)  # matchups at which deals are tried
@@ -88,8 +88,9 @@ def show(name: str, values: list[tuple[str, float]]) -> None:
 def main() -> None:
     jobs = [
         (s, snap, team)
-        for s in downloaded_seasons("league")
+        for s in seasons_from_command_line("league", __doc__)
         for snap in SNAPSHOTS
+        if snap in league(s).matchup_days  # 2020-21 was shorter
         for team in league(s).lineups[league(s).matchup_days[snap][0]]
     ]
     with ProcessPoolExecutor(WORKERS) as pool:

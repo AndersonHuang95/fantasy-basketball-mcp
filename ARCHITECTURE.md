@@ -102,7 +102,7 @@ Measured on three past seasons. Worth knowing before trying again.
 | --- | --- |
 | Real remaining opponents instead of an average one | Moves a season by about 0.2 wins |
 | Bench players filling in for sitting starters | Forecast error 0.2216, against 0.2199 without |
-| Pulling early-week forecasts toward 50% | Learned on two seasons, did not hold on the third |
+| Pulling early-week forecasts toward 50% | Learned on two seasons, did not hold on the third. More doubt per day left works instead (`PICKUP_SPREAD_PER_DAY`) |
 | Adjusting for the NBA opponent | No better weekly forecasts or pickups |
 | Counting teammate injuries in the numbers | Helps if you know who sits tonight, but past reports are not available to test |
 

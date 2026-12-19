@@ -1,5 +1,6 @@
 """Past seasons as the scripts see them: what had happened by a given day, and nothing later."""
 
+import argparse
 import json
 from dataclasses import dataclass
 from functools import lru_cache
@@ -13,6 +14,7 @@ from fantasy_basketball_mcp.valuation import per_game
 DATA = Path(__file__).parent / "data"  # gitignored: it holds your league's lineups and results
 BENCH_SLOTS = frozenset({12, 13})  # ESPN's ids for the bench and injured reserve
 IR_SLOT = 13
+MEASURED_ON = frozenset({2024, 2025, 2026})  # seasons behind the settings in constants.py
 
 # ESPN's number for each stat.
 STAT_IDS = {
@@ -68,6 +70,27 @@ def downloaded_seasons(kind: str) -> list[int]:
     if not seasons:
         raise SystemExit(f"No {kind} data yet. Run backtest/download.py first.")
     return seasons
+
+
+def seasons_option(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--seasons", type=int, nargs="+", help="Only these. Default: every downloaded season."
+    )
+
+
+def chosen_seasons(kind: str, wanted: list[int] | None) -> list[int]:
+    downloaded = downloaded_seasons(kind)
+    if missing := sorted(set(wanted or []) - set(downloaded)):
+        raise SystemExit(f"No {kind} data for {missing}. Run backtest/download.py first.")
+    return sorted(set(wanted)) if wanted else downloaded
+
+
+def seasons_from_command_line(kind: str, description: str | None) -> list[int]:
+    parser = argparse.ArgumentParser(
+        description=description, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    seasons_option(parser)
+    return chosen_seasons(kind, parser.parse_args().seasons)
 
 
 def _read(name: str) -> Any:

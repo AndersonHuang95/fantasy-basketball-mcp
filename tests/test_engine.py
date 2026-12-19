@@ -138,6 +138,16 @@ def test_pickups_add_production_and_uncertainty():
     assert week.with_pickups(0) == week
 
 
+def test_more_can_go_wrong_with_more_days_left():
+    week = project_team([outlook(1)], {"UT": 1}, range(1, 8))
+
+    def added_doubt(days):
+        return week.with_pickups(days).covariance("REB", "AST") - week.covariance("REB", "AST")
+
+    assert added_doubt(6) == pytest.approx(4 * added_doubt(3))
+    assert added_doubt(14) == pytest.approx(added_doubt(7))  # a long matchup is capped at a week
+
+
 def test_components_rebuild_points():
     stats = {
         "PTS": 20,

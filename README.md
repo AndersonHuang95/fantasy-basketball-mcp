@@ -67,30 +67,41 @@ as assumptions; if the LLM finds better news, it can call again with `return_dat
 
 ### How accurate is it?
 
-Replayed on 288 past matchups from one 16-team league (2023-24 to 2025-26), each forecast twice: at the start of the
-week and with three days left.
+Replayed on 816 past matchups from one 16-team league (2018-19 to 2025-26), each forecast twice: at the start of the week
+and with three days left. Error is the average squared miss: 0 is perfect, and always saying 50% scores 0.25.
+
+| Error (lower is better) | This app | Spreadsheet | Perfect foresight |
+| --- | --- | --- | --- |
+| Start of the week | 0.220 | 0.231 | 0.176 |
+| Three days left | 0.149 | 0.170 | 0.138 |
+
+- **Spreadsheet:** the score so far, plus each player's season average times games left.
+- **Perfect foresight:** the same model, told in advance who will play, how good each player really is that season, and
+  every roster move. The error left over is mostly game-to-game luck, so 0 is out of reach.
+- **The lead is clear** late in the week (0.021 ±0.009) and smaller at the start (0.011 ±0.007).
+- **Five of the eight seasons are a tougher test,** because the model's settings were measured on the other three. There
+  the errors were 0.223 and 0.155. The start-of-week lead over the spreadsheet (0.008 ±0.009) could be luck.
 
 | Favorite's win probability | Forecasts | Average forecast | Actually won |
 | --- | --- | --- | --- |
-| 50-60% | 143 | 55% | 50% |
-| 60-70% | 135 | 65% | 70% |
-| 70-80% | 120 | 75% | 75% |
-| 80-90% | 89 | 85% | 79% |
-| 90%+ | 89 | 96% | 97% |
+| 50-60% | 456 | 55% | 53% |
+| 60-70% | 393 | 65% | 63% |
+| 70-80% | 309 | 75% | 75% |
+| 80-90% | 210 | 85% | 81% |
+| 90%+ | 264 | 97% | 93% |
 
-The confidence level tracks accuracy too. Error is the average squared miss; always saying 50% scores 0.25.
+The confidence level tracks accuracy too.
 
 | Confidence (before any guesses) | Forecasts | Error |
 | --- | --- | --- |
-| High: range up to 10 points wide | 83 | 0.03 |
-| Medium: up to 20 points | 141 | 0.16 |
-| Low: wider | 352 | 0.22 |
+| High: range up to 10 points wide | 260 | 0.06 |
+| Medium: up to 20 points | 508 | 0.17 |
+| Low: wider | 864 | 0.23 |
 
-At the start of the week, favorites given an average of 67% won 62%, so early forecasts still run slightly high. The
-model's settings were measured on the same seasons, so expect new seasons to do a little worse. Past injury reports
-were not available, so recent missed games stood in for them.
+Strong favorites still win a little less often than forecast. One setting, how much can change by the end of the week, was
+chosen using all eight seasons. Past injury reports were not available, so recent missed games stood in for them.
 
-**Pickups.** Making the suggested add/drop in past matchups changed the chance of winning by +1.5 points (±2.2) from the
+**Pickups.** Making the suggested add/drop in past matchups changed the chance of winning by +1.6 points (±2.4) from the
 start of the week and +2.5 (±2.3) with three days left. Adding the hottest player instead changed it by +0.3 and -1.2.
 ± is the 95% margin, so only the late-week gain is clearly more than luck. These tests assume every claim
 succeeds, and leave out players who ended the season little owned, which may flatter them a little.
@@ -163,6 +174,17 @@ ESPN's API is unofficial and can change without notice. Built on [`espn-api`](ht
 
 Newest first. Forecast error is the average squared miss on past matchups; lower is better, and always saying 50%
 scores 0.25.
+
+### Unreleased
+
+| At the start of the week | Before | Now |
+| --- | --- | --- |
+| Average chance given to favorites, who won 62% | 67% | 64% |
+| Forecast error, eight seasons | 0.2219 | 0.2205 |
+
+- **Forecasts:** early-week win chances are less overconfident, because more can go wrong with more days left. The drop in
+  error is small enough to be luck. Forecasts with three days left are unchanged.
+- **Testing:** accuracy is now measured on eight seasons instead of three, and against a spreadsheet.
 
 ### 0.2.0 (beta)
 

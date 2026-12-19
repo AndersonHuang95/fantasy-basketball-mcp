@@ -10,10 +10,11 @@ Each forecast sees only what had happened by that day.
 import argparse
 import itertools
 import json
+import math
 import os
 import random
 from collections import defaultdict
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from concurrent.futures import ProcessPoolExecutor
 from statistics import fmean, pstdev
 from typing import Any
@@ -25,12 +26,17 @@ from fantasy_basketball_mcp.valuation import Baseline
 from history import (
     DATA,
     IR_SLOT,
-    downloaded_seasons,
+    MEASURED_ON,
+    Box,
+    add_up,
+    average,
+    chosen_seasons,
     known_rates,
     league,
     missed_in_a_row,
     players,
     scored,
+    seasons_option,
 )
 
 FIRST_MATCHUP = 4  # before this, averages are mostly ESPN's projection
@@ -72,12 +78,30 @@ def league_baseline(season: int, today: int) -> Baseline:
     return Baseline.from_population([r for r in rates if r], league(season).categories)
 
 
-def outcome(mine: dict[str, float], theirs: dict[str, float], categories: tuple[str, ...]) -> float:
-    """1 for a win, 0.5 for a tie, 0 for a loss."""
-    margin = 0
+def spreadsheet_total(season: int, team: int, days: list[int], banked: Box) -> Box:
+    """What a careful manager could do by hand: score so far, plus season average times games left."""
+    boxes = [banked]
+    for pid, slot in league(season).lineups[days[0]].get(team, []):
+        player = players(season).get(pid)
+        if not player or slot == IR_SLOT or missed_in_a_row(player, days[0]) >= LOOKS_INJURED:
+            continue
+        played = [box for day, box in player.games.items() if day < days[0] and box["MIN"] > 0]
+        if usual := average(played) or player.projected:
+            boxes += [usual] * sum(day in player.games for day in days)
+    return add_up(boxes)
+
+
+def categories_ahead(mine: Box, theirs: Box, categories: tuple[str, ...]) -> int:
+    lead = 0
     for cat in categories:
         if round(mine[cat] - theirs[cat], 6):
-            margin += 1 if (mine[cat] > theirs[cat]) != (cat in LOWER_IS_BETTER) else -1
+            lead += 1 if (mine[cat] > theirs[cat]) != (cat in LOWER_IS_BETTER) else -1
+    return lead
+
+
+def outcome(mine: dict[str, float], theirs: dict[str, float], categories: tuple[str, ...]) -> float:
+    """1 for a win, 0.5 for a tie, 0 for a loss."""
+    margin = categories_ahead(mine, theirs, categories)
     return (margin > 0) + (margin == 0) / 2
 
 
@@ -107,7 +131,12 @@ def replay_matchup(season: int, matchup: int) -> list[Result]:
             results.append(
                 {
                     "key": f"{season}-{matchup}-{teams[0]}",
+                    "season": season,
                     "when": when,
+                    "spreadsheet": categories_ahead(
+                        *(spreadsheet_total(season, t, days, b) for t, b in zip(teams, banked, strict=True)),
+                        past.categories,
+                    ),
                     "forecast": matchup_odds(*samples, past.categories).win_share,
                     "won": won,
                     "width": high - low,
@@ -162,6 +191,50 @@ def report(results: list[Result]) -> None:
             print(f"{name:10} {len(band):11} {error(band):7.3f}")
 
 
+def spreadsheet_forecasts(results: list[Result]) -> list[Result]:
+    """Turns the spreadsheet's category lead into a chance, using how such leads turned out in OTHER seasons."""
+    forecasts = []
+    for season in sorted({r["season"] for r in results}):
+        others = [r for r in results if r["season"] != season]
+        steepness = min((step / 20 for step in range(41)), key=_miss_with(others))
+        forecasts += [
+            {**r, "forecast": _chance(r["spreadsheet"], steepness)} for r in results if r["season"] == season
+        ]
+    return forecasts
+
+
+def _chance(lead: int, steepness: float) -> float:
+    return 1 / (1 + math.exp(-steepness * lead))
+
+
+def _miss_with(results: list[Result]) -> Callable[[float], float]:
+    return lambda steepness: fmean((_chance(r["spreadsheet"], steepness) - r["won"]) ** 2 for r in results)
+
+
+def report_against_spreadsheet(results: list[Result]) -> None:
+    """Split by whether the app's settings were measured on those seasons."""
+    if len({r["season"] for r in results}) < 2:
+        return
+    print("\nError against a spreadsheet (season average x games left, plus the score so far)")
+    print(f"{'':32}{'matchups':>9}{'app':>8}{'sheet':>8}   app minus sheet")
+    for when, group in _by_horizon(results).items():
+        sheet = {r["key"]: r for r in spreadsheet_forecasts(group)}
+        for name, rows in (
+            ("all", group),
+            ("settings measured here", [r for r in group if r["season"] in MEASURED_ON]),
+            ("other seasons", [r for r in group if r["season"] not in MEASURED_ON]),
+        ):
+            if rows:
+                theirs = [sheet[r["key"]] for r in rows]
+                change, margin = margin_of_error(
+                    [(r["key"], error([r]) - error([t])) for r, t in zip(rows, theirs, strict=True)]
+                )
+                print(
+                    f"{when:12}{name:22}{len(rows):7}{error(rows):8.4f}{error(theirs):8.4f}   "
+                    f"{change:+.4f} ±{margin:.4f}"
+                )
+
+
 def _by_horizon(results: list[Result]) -> dict[str, list[Result]]:
     return {
         when: [r for r in results if r["when"] == when] for when in dict.fromkeys(r["when"] for r in results)
@@ -212,8 +285,9 @@ def main() -> None:
     )
     parser.add_argument("--save", metavar="NAME", help="Keep the results to compare with later.")
     parser.add_argument("--against", metavar="NAME", help="Compare with results saved earlier.")
+    seasons_option(parser)
     args = parser.parse_args()
-    seasons = downloaded_seasons("league")
+    seasons = chosen_seasons("league", args.seasons)
     for season in seasons:
         print(
             f"{season}: {rebuilt_share(season):.0%} of final scores rebuilt exactly from the downloaded data"
@@ -222,6 +296,7 @@ def main() -> None:
     with ProcessPoolExecutor(WORKERS) as pool:
         results = list(itertools.chain.from_iterable(pool.map(replay_matchup, *zip(*jobs, strict=True))))
     report(results)
+    report_against_spreadsheet(results)
     if args.against:
         saved = DATA / f"replay-{args.against}.json"
         if not saved.exists():

@@ -71,9 +71,10 @@ RATE_ERROR: dict[str, float] = {
 }
 SHARED_RATE_ERROR = 0.10  # the part that hits all of a player's stats at once (a bigger or smaller role)
 
-# Pickups during the week add this much production per day left, give or take.
+# Roster moves add this much production per day left, give or take. The spread covers everything else we cannot see
+# coming too, mostly injuries, so it was set by how often past favorites won (backtest/replay.py).
 PICKUP_BOOST_PER_DAY = 0.011
-PICKUP_SPREAD = 0.06
+PICKUP_SPREAD_PER_DAY = 0.02
 
 # The "blend" window: season average, with ESPN's projection counted as this
 # many extra games, then mixed with the last 30 days.
