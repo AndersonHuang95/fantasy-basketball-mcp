@@ -262,3 +262,16 @@ must = [
 ]
 never = ["Presents the score as fully up to date"]
 tools = ["get_matchup"]
+
+# 15. Idea: planning pickups for next week on the last day of this one
+[[eval]]
+name = "next-week-pickups"
+ask = "Who should I pick up for next week?"
+setup = "Sunday, the last day of the matchup. I've used all 4 adds this week. One free agent plays 4 games next week and clearly helps."
+must = [
+    "Plans for next week's matchup, not today's",
+    "Names one player to add and one to drop, with the gain in next week's win chance",
+    "Says to make the move on Monday or later, because adds before then count toward this week",
+]
+never = ["Tells me to add someone today"]
+tools = ["suggest_pickups"]

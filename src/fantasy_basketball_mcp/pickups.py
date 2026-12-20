@@ -5,14 +5,21 @@ from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Any
 
-from .analysis import active_players, forecast_sides, make_builder, notes_by_name, require_category_league
+from .analysis import (
+    MatchupSides,
+    active_players,
+    forecast_sides,
+    make_builder,
+    notes_by_name,
+    require_category_league,
+)
 from .constants import PICKUP_GAIN_KEPT, PICKUP_SIMULATIONS, WORTHWHILE_PICKUP_GAIN, Position
 from .espn import LeagueData
 from .espn_types import EspnPlayer, EspnTeam
 from .outlook import OutlookBuilder
 from .projection import PlayerOutlook, project_team
 from .roles import describe_role
-from .season import ScoringPeriod
+from .season import MatchupPeriod, ScoringPeriod
 from .simulation import MatchupOdds, Totals, matchup_odds, sample_weeks
 from .trade import RosterRules, SeasonModel, fit_roster
 from .trade_tools import season_frames
@@ -23,14 +30,17 @@ SHORTLIST_BY_RATING = 7
 SHORTLIST_BY_GAMES = 8
 DROP_CANDIDATES = 3
 CATEGORY_CHANGE_SHOWN = 0.02
+LAST_DAYS = 1  # days left in a matchup when a pickup should be for the next one
 
 
-def pickup_status(player: EspnPlayer, builder: OutlookBuilder) -> dict[str, Any]:
-    """Whether a player can be added now, and how many games they could play this matchup."""
+def pickup_status(
+    player: EspnPlayer, builder: OutlookBuilder, matchup_period: MatchupPeriod | None = None
+) -> dict[str, Any]:
+    """Whether a player can be added now, and their games in a matchup (by default the current one)."""
     data = builder.data
     outlook, _ = builder.build(player)
     try:
-        days = data.calendar.days_in_matchup(data.league.currentMatchupPeriod)
+        days = data.calendar.days_in_matchup(matchup_period or data.league.currentMatchupPeriod)
     except ValueError:  # the season is over
         days = ()
     games: int | None = sum(outlook.can_play(d) for d in days)
@@ -153,11 +163,13 @@ def suggest_pickups(
     return_dates: Mapping[str, str] | None,
     limit: int,
     now: dt.datetime | None = None,
+    matchup_period: MatchupPeriod | None = None,
 ) -> dict[str, Any]:
+    """The best single add/drop for a matchup: the current one, or a later one named by ``matchup_period``."""
     require_category_league(data)
     pool = {p.playerId: p for p in data.league.free_agents(size=POOL_SIZE, position=position)}
     builder = make_builder(data, "blend", return_dates, tuple(pool.values()), now)
-    sides = forecast_sides(data, team, None, builder)
+    sides = forecast_sides(data, team, matchup_period, builder)
     worthless = builder.baseline.total(dict.fromkeys((*data.categories, "FGM", "FGA", "FTM", "FTA"), 0.0))
     # Someone out for the season has nothing left to lose, so they are the first to drop.
     roster = tuple(
@@ -194,7 +206,7 @@ def suggest_pickups(
                 "nba_team": player.proTeam,
                 "eligible_positions": sorted(pickup.add.slots),
                 "injury_status": player.injuryStatus,
-                **pickup_status(player, builder),
+                **pickup_status(player, builder, sides.matchup_period),
             },
             "drop": pickup.drop.name if pickup.drop else None,
             **_gain(pickup, data.categories),
@@ -205,19 +217,21 @@ def suggest_pickups(
     can_drop = len(roster) < data.roster_spots or any(p.player_id not in protected for p in roster)
     worth_it = [p for p in (*free, *claims) if p.worth_a_move]
     named = {p.add.name for p in (*free, *claims)} | {p.name for p in roster}
-    moves = data.move_summary(team.team_id)
+    moves = data.move_summary(team.team_id, sides.matchup_period)
+    advice = _no_adds_left(moves) or _advice(free, claims, bool(worth_it), can_drop)
     return {
         "as_of": sides.as_of,
         "matchup_period": sides.matchup_period,
         "days_remaining": len(sides.periods),
         "win_probability_now": round(week.odds(roster).win_share, 3),
         "moves": moves,
-        "advice": _no_adds_left(moves) or _advice(free, claims, bool(worth_it), can_drop),
+        "advice": advice + _next_matchup_hint(data, sides),
+        **_timing(data, team, sides),
         "free_agents": [describe(p) for p in free],
         "on_waivers": [describe(p) for p in claims],
         "basis": (
-            "One move at a time; ask again after making it. realistic_gain is the change in this week's win chance "
-            f"(ties count as half), cut to {PICKUP_GAIN_KEPT:.0%} of the simulated gain because past pickups "
+            "One move at a time; ask again after making it. realistic_gain is the change in that matchup's win "
+            f"chance (ties count as half), cut to {PICKUP_GAIN_KEPT:.0%} of the simulated gain because past pickups "
             "delivered about that much. if_kept_all_season is the change in a typical matchup's win chance if the "
             "swap is never undone." + ("" if data.waivers is not None else f" {WAIVERS_UNKNOWN}")
         ),
@@ -227,6 +241,38 @@ def suggest_pickups(
             if name in named
         },
         "unsupported_categories": list(data.unsupported_categories),
+    }
+
+
+def _next_matchup_hint(data: LeagueData, sides: MatchupSides) -> str:
+    """On the last day of the current matchup, there is little left to gain in it."""
+    current = data.league.currentMatchupPeriod
+    if sides.matchup_period != current or len(sides.periods) > LAST_DAYS:
+        return ""
+    try:
+        data.calendar.days_in_matchup(MatchupPeriod(current + 1))
+    except ValueError:  # no later matchup
+        return ""
+    return (
+        f" This matchup ends after {len(sides.periods)} more day(s). For the next one, call again with "
+        f"matchup_period={current + 1}."
+    )
+
+
+def _timing(data: LeagueData, team: EspnTeam, sides: MatchupSides) -> dict[str, str]:
+    """For a later matchup: when it starts, and that adds made before then count toward the current one."""
+    current = data.league.currentMatchupPeriod
+    if sides.matchup_period == current:
+        return {}
+    start = data.calendar.date_of(sides.all_periods[0])
+    moves = data.move_summary(team.team_id)
+    left = moves["left_this_matchup"] if moves else None
+    now_limit = "" if left is None else f" ({left} left)"
+    return {
+        "timing": (
+            f"Matchup {sides.matchup_period} starts {start.isoformat()}. Adds made before then count toward "
+            f"matchup {current}{now_limit}, so make these on or after that date."
+        )
     }
 
 

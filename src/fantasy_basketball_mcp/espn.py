@@ -63,15 +63,17 @@ class LeagueData:
         """When this copy was fetched. ESPN itself may be behind."""
         return {"league": self.fetched_at.isoformat(timespec="seconds")}
 
-    def move_summary(self, team_id: int | None) -> dict[str, int | None] | None:
-        """Adds a team has used and has left, or None if unknown."""
+    def move_summary(
+        self, team_id: int | None, matchup_period: MatchupPeriod | None = None
+    ) -> dict[str, int | None] | None:
+        """Adds a team has used and has left in a matchup (the current one by default), or None if unknown."""
         moves = self.team_moves.get(team_id) if team_id is not None else None
-        current = self.league.currentMatchupPeriod
+        period = matchup_period or self.league.currentMatchupPeriod
         try:
-            days = len(self.calendar.days_in_matchup(current))
+            days = len(self.calendar.days_in_matchup(period))
         except ValueError:  # the season is over
             return None
-        return summarize_moves(self.move_rules, moves, current, days) if moves else None
+        return summarize_moves(self.move_rules, moves, period, days) if moves else None
 
 
 def fetch_league(config: Config) -> LeagueData:

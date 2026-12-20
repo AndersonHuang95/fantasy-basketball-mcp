@@ -186,6 +186,20 @@ def score_may_be_behind() -> Situation:
     return _on(league, at(SATURDAY, 21))
 
 
+def next_week_pickups() -> Situation:
+    """The last day of the matchup, with no adds left; one free agent plays four times next week."""
+    league = League(SUNDAY, seed=5)
+    change(league.agents, ALL=0.6)
+    star = league.agents[0]
+    change([star], ALL=2.2)
+    next_week = range(SUNDAY + 1, SUNDAY + 8)
+    league.play_for_team_with(4, [star], next_week)
+    league.play_for_team_with(2, league.mine()[9:], next_week)
+    change(league.theirs(), ALL=0.7)  # a close matchup next week
+    league.live = {MY_TEAM: line(0.86), OPPONENT: line(0.84)}
+    return _on(league, at(SUNDAY, 10), adds_used=4)
+
+
 def _on(
     league: League, now: dt.datetime, names: dict[str, str] | None = None, adds_used: int = 1
 ) -> Situation:
@@ -202,6 +216,6 @@ SITUATIONS: dict[str, Callable[[], Situation]] = {
         start_of_week_outlook, no_adds_left, sit_to_protect_turnovers, questionable_starter,
         which_categories_to_target, fewer_games_than_opponent, big_underdog, clearly_helpful_pickup,
         no_pickup_worth_it, best_player_on_waivers, hot_streak, bad_trade_offer, trade_for_weak_category,
-        should_i_punt, playoff_build, score_may_be_behind,
+        should_i_punt, playoff_build, score_may_be_behind, next_week_pickups,
     )
 } | {"asked-to-make-the-move": clearly_helpful_pickup}  # fmt: skip

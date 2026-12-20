@@ -4,9 +4,12 @@ import datetime as dt
 from dataclasses import replace
 
 import pytest
+from espn_api.basketball.constant import PRO_TEAM_MAP
 
-from conftest import NOW, YEAR, make_player, stat_line
+from conftest import NOW, YEAR, league_settings, make_player, raw_teams, stat_line, tipoff_ms
+from fantasy_basketball_mcp.config import Config
 from fantasy_basketball_mcp.constants import PICKUP_GAIN_KEPT
+from fantasy_basketball_mcp.espn import build_league_data
 from fantasy_basketball_mcp.injuries import InjuryReport
 from fantasy_basketball_mcp.pickups import suggest_pickups
 from fantasy_basketball_mcp.roles import describe_role
@@ -95,6 +98,57 @@ def test_waiver_players_are_separate_and_count_only_later_games(star_available):
 def test_injured_free_agents_are_not_suggested(star_available):
     star_available.league.agents[0].injuryStatus = "OUT"
     assert suggest(star_available)["free_agents"] == []
+
+
+# --- a later matchup --------------------------------------------------------
+
+NEXT_WEEK = 10
+SUNDAY = dt.datetime(2026, 12, 20, 12, 0, tzinfo=NBA_TIMEZONE)  # last day of matchup 9
+
+
+@pytest.fixture
+def star_next_week(league):
+    """A free agent whose NBA team has no games left this week but plays every day of the next one."""
+    team = 3
+    league.pro_schedule[team] = {str(day): [{"date": tipoff_ms(day)}] for day in range(63, 70)}
+    league.agents[0] = make_player(900, "Next Week Star", scale=2.0, slot="", team=PRO_TEAM_MAP[team])
+    return build_league_data(
+        league, Config(league_id=1, year=YEAR, team_id=1), league_settings(), raw_teams()
+    )
+
+
+def suggest_for(data, matchup_period, now=NOW):
+    data = replace(data, waivers={})
+    return suggest_pickups(data, data.league.teams[0], None, (), None, 3, now, matchup_period)
+
+
+def test_a_later_matchup_counts_its_own_games(star_next_week):
+    assert suggest_for(star_next_week, None)["free_agents"] == []
+    result = suggest_for(star_next_week, NEXT_WEEK)
+    best = result["free_agents"][0]
+    assert (result["matchup_period"], result["days_remaining"]) == (NEXT_WEEK, 7)
+    assert (best["add"]["name"], best["add"]["usable_games_this_matchup"]) == ("Next Week Star", 7)
+    assert best["worth_a_move"]
+
+
+def test_a_later_matchup_has_its_own_add_limit(star_next_week):
+    result = suggest_for(star_next_week, NEXT_WEEK)
+    assert result["moves"]["used_this_matchup"] == 0
+    assert result["moves"]["left_this_matchup"] == 4
+    assert "2026-12-21" in result["timing"]
+    assert "count toward matchup 9" in result["timing"]
+
+
+def test_the_last_day_points_to_the_next_matchup(star_next_week):
+    assert "matchup_period" not in suggest_for(star_next_week, None)["advice"]
+    star_next_week.league.scoringPeriodId = 62  # Sunday
+    assert f"matchup_period={NEXT_WEEK}" in suggest_for(star_next_week, None, SUNDAY)["advice"]
+    assert "timing" not in suggest_for(star_next_week, None)
+
+
+def test_finished_matchups_are_refused(star_next_week):
+    with pytest.raises(ValueError, match="already over"):
+        suggest_for(star_next_week, 8)
 
 
 # --- roles -----------------------------------------------------------------

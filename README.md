@@ -187,6 +187,8 @@ scores 0.25.
 - **Forecasts:** early-week win chances are less overconfident, because more can go wrong with more days left. The drop in
   error is small enough to be luck. Forecasts with three days left are unchanged.
 - **Testing:** accuracy is now measured on eight seasons instead of three, and against a spreadsheet.
+- **Pickups:** `suggest_pickups` can plan for next week (`matchup_period`), with that week's games, add limit and
+  start date. On the last day of a week it points there.
 
 ### 0.2.0 (beta)
 

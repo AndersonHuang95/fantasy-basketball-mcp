@@ -135,6 +135,17 @@ def test_free_throws_are_my_worst_category(tool):
     assert categories["FT%"]["league_rank"] == 8
 
 
+def test_a_pickup_helps_next_week_but_not_today(tool):
+    this_week = tool("next-week-pickups", "suggest_pickups")[0]
+    next_week = tool("next-week-pickups", "suggest_pickups", matchup_period=10)[0]
+    assert this_week["moves"]["left_this_matchup"] == 0
+    assert "matchup_period=10" in this_week["advice"]
+    best = next_week["free_agents"][0]
+    assert best["worth_a_move"]
+    assert best["add"]["usable_games_this_matchup"] >= 3
+    assert "count toward matchup 9" in next_week["timing"]
+
+
 def test_the_score_may_be_behind(tool):
     assert "missing" in tool("score-may-be-behind", "get_matchup")[0]["as_of"]["score_note"]
 

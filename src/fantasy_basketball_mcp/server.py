@@ -69,17 +69,21 @@ mcp = FastMCP(
         "Read-only access to an ESPN fantasy basketball league (head-to-head categories). Start with "
         "get_league_overview to learn team ids.\n"
         "- Weekly outlook or 'will I win': project_matchup.\n"
-        "- Who to pick up or drop this week: suggest_pickups. Give realistic_gain, the drop, the cost if kept all "
-        "season and any waiver date, and say so when standing pat is fine. If moves.left_this_matchup is 0, lead "
-        "with that and follow advice, which says whether the limit is weekly or for the season.\n"
+        "- Who to pick up or drop: suggest_pickups, for this week or (matchup_period) a later one. Give "
+        "realistic_gain, the drop, the cost if kept all season and any waiver date, and say so when standing pat "
+        "is fine. If moves.left_this_matchup is 0, lead with that and follow advice, which says whether the limit "
+        "is weekly or for the season.\n"
         "- Browsing available players: get_free_agents. Players under on_waivers cannot be added yet; always give "
         "the clear date and say that a claim can fail.\n"
         "- A specific trade: evaluate_trade, which models BOTH teams. Trade ideas: find_trades. Report both sides, "
         "and do not judge a trade by adding up z-scores. A pitch must mention what the partner gives up.\n"
+        "- Whether to punt a category: get_team_roster shows the ranks. Give the rank, what punting frees up, and "
+        "that it leaves 8 categories to win 5 from; the choice is the user's. Only evaluate_trade and find_trades "
+        "take punt.\n"
         "- z_scores are per game and league-relative (0 = average rostered player, positive helps, TO already "
         "flipped).\n"
         "as_of says when the data was fetched from ESPN. The score includes games in progress, but not what is left "
-        "of them; pass on any score_note.\n"
+        "of them. When there is a score_note, pass it on and say when the score was fetched.\n"
         "Results list their assumptions, mostly about injuries. ESPN's return dates are the earliest plausible "
         "ones. If a comment says there is no timetable, or a date is marked as a guess, check current news (web "
         "search if you have it) and call again with return_dates.\n"
@@ -424,16 +428,28 @@ def suggest_pickups(
     team_id: TeamIdArg = None,
     return_dates: ReturnDatesArg = None,
     limit: Annotated[int, Field(ge=1, le=8, description="Suggestions per list.")] = 4,
+    matchup_period: Annotated[
+        int | None,
+        Field(
+            ge=1,
+            description="Matchup period (week) to plan for. Defaults to the current one; pass the next one to "
+            "plan ahead, e.g. on its last day.",
+        ),
+    ] = None,
 ) -> dict[str, Any]:
-    """The best single add/drop for the current matchup, ranked by this week's win probability.
+    """The best single add/drop for a matchup, ranked by that matchup's win probability.
 
     Each suggestion names who to drop, a realistic gain, the cost if the swap is kept all season, and
     whether the player's role is changing. worth_a_move=false means too small to matter. moves shows
     how many adds are left; with none, the suggestions are for reference only. Players under
-    on_waivers need a claim that can fail, and only their games after clearing count.
+    on_waivers need a claim that can fail, and only their games after clearing count. For a later
+    matchup, timing says when it starts; adds made before then count toward the current one.
     """
     data = _cache.get()
-    return rank_suggestions(data, _resolve_team(data, team_id), position, keep or [], return_dates, limit)
+    team = _resolve_team(data, team_id)
+    return rank_suggestions(
+        data, team, position, keep or [], return_dates, limit, None, _matchup(matchup_period)
+    )
 
 
 @_tool
