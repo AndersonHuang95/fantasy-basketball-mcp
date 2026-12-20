@@ -17,6 +17,7 @@ from .constants import PICKUP_GAIN_KEPT, PICKUP_SIMULATIONS, WORTHWHILE_PICKUP_G
 from .espn import LeagueData
 from .espn_types import EspnPlayer, EspnTeam
 from .outlook import OutlookBuilder
+from .plain import RATING_SCALE, in_words
 from .projection import PlayerOutlook, project_team
 from .roles import describe_role
 from .season import MatchupPeriod, ScoringPeriod
@@ -236,7 +237,9 @@ def suggest_pickups(
             "One move at a time; ask again after making it. realistic_gain is the change in that matchup's win "
             f"chance (ties count as half), cut to {PICKUP_GAIN_KEPT:.0%} of the simulated gain because past pickups "
             "delivered about that much. if_kept_all_season is the change in a typical matchup's win chance if the "
-            "swap is never undone." + ("" if data.waivers is not None else f" {WAIVERS_UNKNOWN}")
+            "swap is never undone. in_words uses realistic_gain; "
+            + RATING_SCALE
+            + ("" if data.waivers is not None else f" {WAIVERS_UNKNOWN}")
         ),
         "assumptions": {
             name: note
@@ -314,6 +317,9 @@ def _gain(pickup: Pickup, categories: Sequence[str]) -> dict[str, Any]:
     return {
         "realistic_gain": round(pickup.realistic_gain, 3),
         "worth_a_move": pickup.worth_a_move,
+        "in_words": in_words(
+            pickup.before, pickup.after, categories, gain=pickup.realistic_gain, matchup="this matchup"
+        ),
         **(
             {}
             if pickup.worth_a_move

@@ -26,6 +26,14 @@ def test_lopsided_trade_shows_both_sides(data):
     assert "hurts the partner" in result["verdict"]
 
 
+def test_both_sides_are_described_in_words(data):
+    result = trade(data, ["Player 103"], ["Player 200"])
+    mine, theirs = result["my_team"]["in_words"], result["partner"]["in_words"]
+    assert mine["overall"].startswith("Your chance of winning a typical matchup")
+    assert theirs["overall"].startswith("Their chance of winning a typical matchup")
+    assert int(mine["rating"].split("/")[0]) > 5 > int(theirs["rating"].split("/")[0])
+
+
 def test_mirror_trade_is_neutral(data):
     result = trade(data, ["Player 101"], ["Player 201"])
     assert change(result["my_team"]) == 0
@@ -223,6 +231,11 @@ def test_finder_returns_only_deals_that_help_both_teams(data):
     assert best["partner"]["team_id"] == 2
     assert "AST" in best["pitch"]["partner_gains"]
     assert "BLK" in best["pitch"]["partner_gives_up"]
+
+
+def test_found_deals_are_described_in_words(data):
+    best = find(specialists(data))["trades"][0]
+    assert "assists" in best["my_team"]["in_words"]["summary"] + best["partner_team"]["in_words"]["summary"]
 
 
 def test_finder_respects_untouchables_and_the_chosen_partner(data):

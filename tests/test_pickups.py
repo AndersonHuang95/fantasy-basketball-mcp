@@ -160,6 +160,12 @@ def test_after_the_last_days_games_start_adds_count_toward_the_next_matchup(star
     assert "matchup 9" not in timing
 
 
+def test_each_pickup_is_described_in_words(star_available):
+    words = suggest(star_available)["free_agents"][0]["in_words"]
+    assert words["overall"].startswith("Your chance of winning this matchup")
+    assert words["rating"].endswith("/10")
+
+
 def test_each_pickup_lists_when_it_plays(star_available):
     add = suggest(star_available)["free_agents"][0]["add"]
     assert add["game_dates"] == ["2026-12-18", "2026-12-20"]  # BOS plays every other day

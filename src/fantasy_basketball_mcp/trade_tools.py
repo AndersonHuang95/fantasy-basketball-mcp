@@ -17,6 +17,7 @@ from .constants import (
 from .espn import LeagueData
 from .espn_types import EspnLeague, EspnPlayer, EspnTeam
 from .outlook import OutlookBuilder
+from .plain import RATING_SCALE, in_words
 from .projection import PlayerOutlook
 from .season import DAYS_PER_WEEK, MatchupPeriod, ScoringPeriod
 from .simulation import MatchupOdds
@@ -253,7 +254,8 @@ def analyze_trade(
         "verdict": verdict(mine.headline, theirs.headline),
         "basis": (
             "Chance of winning a typical matchup against the average team outside the deal, from tomorrow on, with "
-            f"the best legal daily lineup. Ties count as half a win. {RELIABILITY}"
+            f"the best legal daily lineup. Ties count as half a win. {RELIABILITY} in_words covers the regular "
+            f"season (the playoffs once it is over); {RATING_SCALE}"
             + ("" if data.waivers is not None else f" {WAIVERS_UNKNOWN}")
         ),
         "stat_window": window,
@@ -294,7 +296,9 @@ def side_report(
     before, after = side.headline.before, side.headline.after
     build = build_of(before, categories)
     possible = [c for c in build["weak"] if c not in (punted or ())]
+    whose = "your" if punted is not None else "their"
     return {
+        "in_words": in_words(before, after, categories, whose=whose),
         **{name: _frame_report(result, categories) for name, result in side.results.items()},
         "build": {"before": build, "after": build_of(after, categories)},
         **({"possible_punts": possible} if punted is not None else {}),
