@@ -72,7 +72,7 @@ mcp = FastMCP(
         "- Who to pick up or drop: suggest_pickups, for this week or (matchup_period) a later one. Give "
         "realistic_gain, the drop, the cost if kept all season and any waiver date, and say so when standing pat "
         "is fine. If moves.left_this_matchup is 0, lead with that and follow advice, which says whether the limit "
-        "is weekly or for the season.\n"
+        "is weekly or for the season. With adds to spare, point out back-to-backs in game_dates.\n"
         "- Browsing available players: get_free_agents. Players under on_waivers cannot be added yet; always give "
         "the clear date and say that a claim can fail.\n"
         "- A specific trade: evaluate_trade, which models BOTH teams. Trade ideas: find_trades. Report both sides, "
@@ -444,6 +444,10 @@ def suggest_pickups(
     how many adds are left; with none, the suggestions are for reference only. Players under
     on_waivers need a claim that can fail, and only their games after clearing count. For a later
     matchup, timing says when it starts; adds made before then count toward the current one.
+
+    game_dates shows when each player plays. With adds to spare, favor games that come soon, such as a
+    back-to-back: once played, the spot can go to the next pickup. realistic_gain assumes the player is
+    kept to the end of the matchup, so it undervalues such short stays.
     """
     data = _cache.get()
     team = _resolve_team(data, team_id)

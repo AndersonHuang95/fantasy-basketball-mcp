@@ -207,6 +207,9 @@ def suggest_pickups(
                 "eligible_positions": sorted(pickup.add.slots),
                 "injury_status": player.injuryStatus,
                 **pickup_status(player, builder, sides.matchup_period),
+                "game_dates": [
+                    data.calendar.date_of(d).isoformat() for d in sides.periods if pickup.add.can_play(d)
+                ],
             },
             "drop": pickup.drop.name if pickup.drop else None,
             **_gain(pickup, data.categories),

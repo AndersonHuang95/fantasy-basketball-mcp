@@ -146,6 +146,17 @@ def test_the_last_day_points_to_the_next_matchup(star_next_week):
     assert "timing" not in suggest_for(star_next_week, None)
 
 
+def test_each_pickup_lists_when_it_plays(star_available):
+    add = suggest(star_available)["free_agents"][0]["add"]
+    assert add["game_dates"] == ["2026-12-18", "2026-12-20"]  # BOS plays every other day
+
+
+def test_back_to_backs_show_as_consecutive_dates(star_next_week):
+    every_day = suggest_for(star_next_week, NEXT_WEEK)["free_agents"][0]["add"]["game_dates"]
+    assert every_day[:2] == ["2026-12-21", "2026-12-22"]
+    assert len(every_day) == 7
+
+
 def test_finished_matchups_are_refused(star_next_week):
     with pytest.raises(ValueError, match="already over"):
         suggest_for(star_next_week, 8)
