@@ -161,10 +161,12 @@ time; run `setup` again if access is denied.
 ```bash
 uv sync
 uv run pytest
-uv run ruff check src tests backtest scripts
+uv run ruff check src tests backtest evals scripts
 uv run mypy
 uv run fantasy-basketball-mcp setup   # run from this checkout
 ```
+
+To check how well Claude uses the tools, see [evals/](https://github.com/AndersonHuang95/fantasy-basketball-mcp/blob/main/evals/README.md).
 
 New to the code? Start with [ARCHITECTURE.md](https://github.com/AndersonHuang95/fantasy-basketball-mcp/blob/main/ARCHITECTURE.md).
 

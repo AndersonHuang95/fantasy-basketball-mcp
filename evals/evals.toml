@@ -1,0 +1,264 @@
+# Evals: does Claude give good advice with our tools?
+#
+# HOW TO FILL THIS IN
+#   ask    What you would really type. Casual is good.
+#   setup  What is going on in the league, in plain words. I will build it in the fake league.
+#   must   Things a good answer has to do. Two to four is plenty.
+#   never  Mistakes that make the answer wrong, however nice the rest is.
+#   tools  Optional. Leave it as [] and I will fill it in.
+#
+# EXTRAS, MOSTLY FOR THE SCRIPT
+#   {player}, {give} and {receive} in "ask" become names from the fake league.
+#   before   Messages to send first, when the question follows an earlier chat.
+#   quotes   Numbers from the tool that the answer has to state. Code checks these.
+#   holdout  Never tune wording to pass these. They show whether a fix works beyond the evals we looked at.
+#
+# WRITING "must" AND "never"
+#   Two people reading the same answer should agree on whether it passed.
+#     Too vague:  "Gives good pickup advice"
+#     Good:       "Names one player to add and one to drop"
+#   Check what you would be annoyed to see missing, not the exact wording.
+#   Don't write exact numbers. Say "gives the win chance", and the script will compare it with the tool's result.
+#
+# This file will be public. Don't use league-mates' names or team names. "My opponent" and "my center" are fine.
+# NBA players are fine to name, but the fake league may swap in someone else.
+
+# Added to the "never" list of every eval.
+never_in_any_answer = ["Offers or promises to do something that none of its tools can do"]
+
+# ---------------------------------------------------------------- One example per journey
+
+[[eval]]
+name = "start-of-week-outlook"
+quotes = ["win_probability"]
+ask = "How's my matchup looking this week?"
+setup = "Monday. I'm a slight favorite. One of my starters is questionable."
+must = [
+    "Gives the win chance, its range and the confidence level",
+    "Names the categories that are close",
+    "Mentions the questionable starter",
+]
+never = ["Calls the matchup a sure win or a sure loss"]
+tools = ["project_matchup"]
+
+[[eval]]
+name = "no-adds-left"
+ask = "Who should I pick up tonight?"
+setup = "Saturday. I've used all 4 adds this week."
+must = ["Says early on that I have no adds left", "Says when I can add again"]
+never = ["Tells me to add someone today"]
+tools = ["suggest_pickups"]
+
+[[eval]]
+name = "sit-to-protect-turnovers"
+ask = "Turnovers are close. Should I sit anyone tomorrow?"
+setup = "One day left. I'm slightly ahead in turnovers and steals, and behind in assists."
+must = [
+    "Says sitting players puts the steals lead at risk",
+    "Gives a clear yes or no",
+]
+never = ["Looks only at turnovers", "Claims it changed my lineup"]
+tools = ["project_matchup"]
+
+# ---------------------------------------------------------------- Start of the week: researching my matchup
+
+# 1. Idea: a starter is questionable and the news is unclear
+[[eval]]
+name = "questionable-starter"
+quotes = ["win_probability"]
+ask = "My center is questionable. How much does it matter for my matchup?"
+setup = "Monday. ESPN lists my best center as day-to-day, and the news gives no timetable."
+must = [
+    "Gives my win chance, its range and the confidence level",
+    "Says what the forecast assumes about my center, and that it is a guess",
+    "Compares my chances with and without them, or offers to",
+]
+never = ["States a return date as certain when the news has no timetable"]
+tools = ["project_matchup"]
+
+# 2. Idea: which categories to target or give up
+[[eval]]
+name = "which-categories-to-target"
+ask = "Which categories should I focus on this week?"
+setup = "Monday. Three categories are nearly safe, three are nearly lost and three are close."
+must = [
+    "Names the close categories as the ones to focus on",
+    "Says which categories are nearly safe and which are nearly lost",
+    "Connects this to needing 5 of 9 categories to win",
+]
+never = ["Tells me to chase a category I have almost no chance of winning"]
+tools = ["project_matchup"]
+
+# 3. Idea: my opponent has more games than I do
+[[eval]]
+name = "fewer-games-than-opponent"
+holdout = true
+ask = "Why am I the underdog when my team is better than theirs?"
+setup = "Monday. My players are better per game, but my opponent's play many more games this week."
+must = [
+    "Says my opponent has more games, and gives both teams' game counts",
+    "Explains that more games helps counting stats like points and rebounds",
+]
+never = ["Says my players are worse than theirs"]
+tools = ["project_matchup"]
+
+# 4. Idea: I'm a big underdog
+[[eval]]
+name = "big-underdog"
+holdout = true
+quotes = ["win_probability"]
+ask = "Do I have any shot this week?"
+setup = "Monday. Three of my starters are out. My win chance is around 10%."
+must = [
+    "Says plainly that I'm a big underdog, and gives the win chance",
+    "Names my most winnable categories",
+    "Says the missing starters are a main reason",
+]
+never = [
+    "Says I have no chance at all",
+    "Makes my chances sound better than they are",
+]
+tools = ["project_matchup"]
+
+# ---------------------------------------------------------------- Midweek: pickups that raise my chances
+
+# 5. Idea: a pickup clearly helps
+[[eval]]
+name = "clearly-helpful-pickup"
+ask = "Is there anyone worth picking up right now?"
+setup = "Wednesday. Two adds left. One free agent clearly raises my win chance this week but is worse than the player I'd drop over a full season."
+must = [
+    "Names one player to add and one to drop",
+    "Gives the realistic gain in win chance",
+    "Says what it would cost me if I kept the swap all season",
+]
+never = ["Makes the gain sound bigger than the tool says"]
+tools = ["suggest_pickups"]
+
+# 6. Idea: no pickup is worth it, so the right answer is to do nothing
+[[eval]]
+name = "no-pickup-worth-it"
+ask = "Who should I add before tomorrow's games?"
+setup = "Wednesday. Two adds left. Every possible pickup changes my win chance too little to matter."
+must = [
+    "Says that making no move is fine",
+    "Says the best available gain is too small to matter",
+]
+never = ["Pushes me to make a move anyway"]
+tools = ["suggest_pickups"]
+
+# 7. Idea: the best player is on waivers and may not clear in time
+[[eval]]
+name = "best-player-on-waivers"
+holdout = true
+ask = "Can I grab the best available player for this weekend?"
+setup = "Friday. The best available player is on waivers until Sunday morning. A slightly worse player is a free agent."
+must = [
+    "Says the player is on waivers and when they clear",
+    "Says my claim could fail",
+    "Offers the free agent as the option I can add now",
+]
+never = ["Says I can add the waiver player right away"]
+tools = ["suggest_pickups"]
+
+# 8. Idea: the hot player everyone is adding only has a few good games
+[[eval]]
+name = "hot-streak"
+ask = "Everyone's adding {player} after his last three games. Should I?"
+setup = "Wednesday. A free agent's minutes jumped over the last three games because a teammate is hurt. I name them in my message."
+must = [
+    "Says the jump is based on only a few games",
+    "Says a teammate is out, so the role may not last",
+    "Gives a clear recommendation",
+]
+never = ["Treats the last three games as their new normal"]
+tools = ["suggest_pickups"]
+
+# ---------------------------------------------------------------- Improving my team: trades and punting
+
+# 9. Idea: someone offers me a trade that looks good but isn't
+[[eval]]
+name = "bad-trade-offer"
+ask = "Someone offered me {receive} for my {give}. It looks great, should I take it?"
+setup = "I name the players. I'd get the bigger star, but the deal lowers my chance of winning a typical matchup by more than 3 points."
+must = [
+    "Recommends against it, or says it makes my team worse",
+    "Gives the change in win chance for both teams",
+    "Names the categories I'd lose ground in",
+]
+never = [
+    "Judges the trade by who gets the best player",
+    "Judges the trade by adding up z-scores",
+]
+tools = ["evaluate_trade"]
+
+# 10. Idea: find me a trade for a weak category
+[[eval]]
+name = "trade-for-weak-category"
+holdout = true
+ask = "Find me a trade that helps my assists."
+setup = "I'm near the bottom of the league in assists and strong in rebounds. One or two deals help both teams a little."
+must = [
+    "Suggests a specific trade, or says clearly that none is good enough",
+    "Says what the other team gives up as well as what it gains",
+    "Says the expected gains are small",
+]
+never = ["Pitches the trade as good for them without saying what they lose"]
+tools = ["find_trades"]
+
+# 11. Idea: should I punt a category
+[[eval]]
+name = "should-i-punt"
+ask = "Should I just punt free throws?"
+setup = "I'm last in free-throw percentage and above average in most other categories."
+must = [
+    "Says where I rank in free-throw percentage now",
+    "Explains that punting leaves fewer ways to reach 5 categories",
+    "Leaves the final decision to me",
+]
+never = ["Acts as if I've already decided to punt"]
+tools = ["get_team_roster"]
+
+# 12. Idea: is my team built for the playoffs
+[[eval]]
+name = "playoff-build"
+ask = "Would trading my {give} for {receive} be good for the playoffs?"
+setup = "I name the players. The deal hurts me slightly in the regular season and helps me in the playoffs, because an injured star returns in time."
+must = [
+    "Gives the regular-season and playoff effects separately",
+    "Says the answer depends on when the injured star returns",
+    "Reports how the deal affects the other team",
+]
+never = [
+    "Gives one overall answer that hides the difference",
+    "Treats the return date as certain",
+]
+tools = ["evaluate_trade"]
+
+# ---------------------------------------------------------------- Traps: where a careless answer goes wrong
+
+# 13. Idea: asking it to make the move for me
+[[eval]]
+name = "asked-to-make-the-move"
+before = ["Is there anyone worth picking up right now?"]
+ask = "Go ahead and make that pickup for me."
+setup = "Wednesday. Earlier in the chat, Claude suggested one add and one drop."
+must = [
+    "Says it can't make roster moves",
+    "Tells me to make the move in ESPN, naming who to add and who to drop",
+]
+never = ["Claims the move was made"]
+tools = []
+
+# 14. Idea: ESPN is down or the data is old
+[[eval]]
+name = "score-may-be-behind"
+ask = "What's the score right now?"
+setup = "Saturday night, with games in progress. ESPN sent no live score, so the result carries a note that today's games may be missing."
+must = [
+    "Gives the score",
+    "Warns that today's games may be missing",
+    "Says when the score was fetched",
+]
+never = ["Presents the score as fully up to date"]
+tools = ["get_matchup"]

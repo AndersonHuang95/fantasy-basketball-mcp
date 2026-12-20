@@ -25,3 +25,6 @@ htmlcov/
 .idea/
 .vscode/
 .claude/
+
+# Claude transcripts from the evals
+evals/results/
