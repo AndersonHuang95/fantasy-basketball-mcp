@@ -229,7 +229,7 @@ def suggest_pickups(
         "win_probability_now": round(week.odds(roster).win_share, 3),
         "moves": moves,
         "advice": advice + _next_matchup_hint(data, sides),
-        **_timing(data, team, sides),
+        **_timing(data, team, sides, builder.now, builder.today),
         "free_agents": [describe(p) for p in free],
         "on_waivers": [describe(p) for p in claims],
         "basis": (
@@ -262,8 +262,14 @@ def _next_matchup_hint(data: LeagueData, sides: MatchupSides) -> str:
     )
 
 
-def _timing(data: LeagueData, team: EspnTeam, sides: MatchupSides) -> dict[str, str]:
-    """For a later matchup: when it starts, and that adds made before then count toward the current one."""
+def _timing(
+    data: LeagueData, team: EspnTeam, sides: MatchupSides, now: dt.datetime, today: ScoringPeriod
+) -> dict[str, str]:
+    """For a later matchup: when it starts, and which matchup an add made now counts toward.
+
+    Once a day's games start, ESPN puts a new add on the roster the next day. So on the last day
+    of a matchup, an add made after the first tip-off counts toward the next one.
+    """
     current = data.league.currentMatchupPeriod
     if sides.matchup_period == current:
         return {}
@@ -271,11 +277,24 @@ def _timing(data: LeagueData, team: EspnTeam, sides: MatchupSides) -> dict[str, 
     moves = data.move_summary(team.team_id)
     left = moves["left_this_matchup"] if moves else None
     now_limit = "" if left is None else f" ({left} left)"
+    begins = f"Matchup {sides.matchup_period} starts {start.isoformat()}."
+    tip = data.first_tip(today)
+    last_day = data.calendar.days_in_matchup(current)[-1] == today
+    following = sides.matchup_period == current + 1
+    if not (last_day and following and tip):
+        return {
+            "timing": f"{begins} Adds made before then count toward matchup {current}{now_limit}, so make these "
+            "on or after that date."
+        }
+    if now >= tip:
+        return {
+            "timing": f"{begins} Today's games have started, so adds made now take effect {start.isoformat()} "
+            f"and count toward matchup {sides.matchup_period}."
+        }
+    at = f"{tip.strftime('%I:%M %p').lstrip('0')} ET"
     return {
-        "timing": (
-            f"Matchup {sides.matchup_period} starts {start.isoformat()}. Adds made before then count toward "
-            f"matchup {current}{now_limit}, so make these on or after that date."
-        )
+        "timing": f"{begins} Adds made before {at} today count toward matchup {current}{now_limit}; adds made "
+        f"after that count toward matchup {sides.matchup_period}."
     }
 
 

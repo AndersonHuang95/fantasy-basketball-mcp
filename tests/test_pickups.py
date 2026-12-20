@@ -146,6 +146,20 @@ def test_the_last_day_points_to_the_next_matchup(star_next_week):
     assert "timing" not in suggest_for(star_next_week, None)
 
 
+def test_on_the_last_day_adds_count_toward_this_matchup_until_games_start(star_next_week):
+    star_next_week.league.scoringPeriodId = 62  # Sunday, the first game tips at 7 PM
+    timing = suggest_for(star_next_week, NEXT_WEEK, SUNDAY)["timing"]
+    assert "before 7:00 PM ET today count toward matchup 9" in timing
+    assert "after that count toward matchup 10" in timing
+
+
+def test_after_the_last_days_games_start_adds_count_toward_the_next_matchup(star_next_week):
+    star_next_week.league.scoringPeriodId = 62
+    timing = suggest_for(star_next_week, NEXT_WEEK, SUNDAY.replace(hour=21))["timing"]
+    assert "take effect 2026-12-21 and count toward matchup 10" in timing
+    assert "matchup 9" not in timing
+
+
 def test_each_pickup_lists_when_it_plays(star_available):
     add = suggest(star_available)["free_agents"][0]["add"]
     assert add["game_dates"] == ["2026-12-18", "2026-12-20"]  # BOS plays every other day

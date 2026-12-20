@@ -26,7 +26,7 @@ from .constants import (
 from .espn_types import EspnLeague, ProSchedule
 from .injuries import InjuryReport, fetch_injuries
 from .moves import MoveRules, TeamMoves, parse_rules, parse_team_moves, summarize_moves
-from .season import MatchupPeriod, ScoringPeriod, SeasonCalendar, now_eastern
+from .season import NBA_TIMEZONE, MatchupPeriod, ScoringPeriod, SeasonCalendar, now_eastern
 from .waivers import Waiver, fetch_waivers
 
 log = logging.getLogger("fantasy-basketball-mcp")
@@ -62,6 +62,11 @@ class LeagueData:
     def as_of(self) -> dict[str, str]:
         """When this copy was fetched. ESPN itself may be behind."""
         return {"league": self.fetched_at.isoformat(timespec="seconds")}
+
+    def first_tip(self, period: ScoringPeriod) -> dt.datetime | None:
+        """When the day's first NBA game starts, or None on a day without games."""
+        times = [g["date"] for games in self.league.pro_schedule.values() for g in games.get(str(period), ())]
+        return dt.datetime.fromtimestamp(min(times) / 1000, tz=NBA_TIMEZONE) if times else None
 
     def move_summary(
         self, team_id: int | None, matchup_period: MatchupPeriod | None = None

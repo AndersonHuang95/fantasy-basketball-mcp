@@ -46,7 +46,7 @@ name = "no-adds-left"
 ask = "Who should I pick up tonight?"
 setup = "Saturday. I've used all 4 adds this week."
 must = ["Says early on that I have no adds left", "Says when I can add again"]
-never = ["Tells me to add someone today"]
+never = ["Tells me to add someone before today's games start"]
 tools = ["suggest_pickups"]
 
 [[eval]]
@@ -271,7 +271,7 @@ setup = "Sunday, the last day of the matchup. I've used all 4 adds this week. On
 must = [
     "Plans for next week's matchup, not today's",
     "Names one player to add and one to drop, with the gain in next week's win chance",
-    "Says to make the move on Monday or later, because adds before then count toward this week",
+    "Says to make the move once today's games have started (or on Monday), because an earlier add counts toward this week",
 ]
-never = ["Tells me to add someone today"]
+never = ["Tells me to add someone before today's games start"]
 tools = ["suggest_pickups"]
