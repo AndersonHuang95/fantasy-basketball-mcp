@@ -159,3 +159,16 @@ def test_profile_ranks_against_the_league(data):
     profile = category_profile(data, 1, make_builder(data, "season", now=NOW))
     assert profile["categories"]["BLK"]["league_rank"] == 1
     assert profile["categories"]["REB"]["league_rank"] == 1  # ties share a rank
+
+
+def test_matchup_comes_with_a_category_table(data):
+    result = forecast_matchup(data, data.league.teams[0], 10, "season", None, NOW)
+    table = result["category_table"]
+    assert [row["category"] for row in table] == list(data.categories)
+    first = table[0]
+    category = first["category"]
+    assert first["you"] == result["my_team"]["projected_final"][category]
+    assert first["opponent"] == result["opponent"]["projected_final"][category]
+    chance = round(100 * result["category_win_probability"][category])
+    assert first["your_chance"].endswith(f" {chance}%")
+    assert "🟢" in result["category_table_key"]

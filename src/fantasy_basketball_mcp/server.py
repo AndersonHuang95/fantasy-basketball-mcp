@@ -68,7 +68,8 @@ mcp = FastMCP(
     instructions=(
         "Read-only access to an ESPN fantasy basketball league (head-to-head categories). Start with "
         "get_league_overview to learn team ids.\n"
-        "- Weekly outlook or 'will I win': project_matchup.\n"
+        "- Weekly outlook or 'will I win': project_matchup. Show category_table as a markdown table (Category | "
+        "You | Opponent | Your chance) with category_table_key under it, then the overall chance.\n"
         "- Who to pick up or drop: suggest_pickups, for this week or (matchup_period) a later one. Give "
         "in_words, the drop, the cost if kept all season and any waiver date, and say so when standing pat "
         "is fine. If moves.left_this_matchup is 0, lead with that and follow advice, which says whether the limit "
@@ -310,6 +311,9 @@ def project_matchup(
 
     Starts from the live score, then simulates the remaining days: each team sets its best
     legal lineup daily, so injured players and games stuck on the bench do not count.
+
+    category_table has one row per category: both teams' projected totals and your chance of
+    winning it, marked green, yellow or red as category_table_key explains.
     """
     data = _cache.get()
     return forecast_matchup(

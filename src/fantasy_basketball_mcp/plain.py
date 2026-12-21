@@ -1,6 +1,6 @@
 """Move results in plain words: which categories get better or worse, and a 1-10 rating."""
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 from .simulation import MatchupOdds
@@ -80,3 +80,32 @@ def _share(odds: MatchupOdds, category: str) -> float:
 
 def _pct(share: float) -> str:
     return f"{round(share * 100)}%"
+
+
+LIKELY = 0.6  # a category chance this far from a coin flip, either way, gets green or red
+TABLE_KEY = "🟢 likely win (60%+), 🟡 toss-up, 🔴 likely loss (40% or less)"
+
+
+def chance_mark(chance: float) -> str:
+    """Green for a likely win, red for a likely loss, yellow in between."""
+    if chance >= LIKELY:
+        return "🟢"
+    return "🔴" if chance <= 1 - LIKELY else "🟡"
+
+
+def category_table(
+    mine: Mapping[str, float],
+    theirs: Mapping[str, float],
+    chances: Mapping[str, float],
+    categories: Sequence[str],
+) -> list[dict[str, Any]]:
+    """One row per category: both projected totals and your marked chance of winning it."""
+    return [
+        {
+            "category": c,
+            "you": mine[c],
+            "opponent": theirs[c],
+            "your_chance": f"{chance_mark(chances[c])} {round(100 * chances[c])}%",
+        }
+        for c in categories
+    ]

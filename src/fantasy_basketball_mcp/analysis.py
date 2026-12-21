@@ -10,6 +10,7 @@ from .constants import StatWindow
 from .espn import LeagueData
 from .espn_types import CategoryScores, EspnPlayer, EspnTeam
 from .outlook import OutlookBuilder, OutlookNote, parse_return_dates
+from .plain import TABLE_KEY, category_table
 from .projection import PlayerOutlook, TeamProjection, project_team
 from .scores import MatchupScore, fetch_score
 from .season import MatchupPeriod, ScoringPeriod, day_range, days_after, now_eastern
@@ -230,6 +231,13 @@ def forecast_matchup(
         "tie_probability": round(odds.tie, 3),
         "expected_categories_won": round(odds.expected_categories, 1),
         "category_win_probability": {c: round(odds.category_win[c], 3) for c in data.categories},
+        "category_table": category_table(
+            mine.report["projected_final"],
+            theirs.report["projected_final"],
+            odds.category_win,
+            data.categories,
+        ),
+        "category_table_key": TABLE_KEY,
         "my_team": mine.report,
         "opponent": theirs.report,
         "unsupported_categories": list(data.unsupported_categories),
