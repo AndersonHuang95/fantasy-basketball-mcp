@@ -177,7 +177,7 @@ ESPN's API is unofficial and can change without notice. Built on [`espn-api`](ht
 Newest first. Forecast error is the average squared miss on past matchups; lower is better, and always saying 50%
 scores 0.25.
 
-### Unreleased
+### 0.3.0 (beta)
 
 | At the start of the week | Before | Now |
 | --- | --- | --- |
@@ -186,9 +186,19 @@ scores 0.25.
 
 - **Forecasts:** early-week win chances are less overconfident, because more can go wrong with more days left. The drop in
   error is small enough to be luck. Forecasts with three days left are unchanged.
-- **Testing:** accuracy is now measured on eight seasons instead of three, and against a spreadsheet.
-- **Pickups:** `suggest_pickups` can plan for next week (`matchup_period`), with that week's games, add limit and
-  start date. On the last day of a week it points there.
+- **Plain-English results:** trades and pickups now say which categories get better and worse, each one's chance
+  of winning before and after (assists 42% → 55%), the overall chance, and a rating out of 10. 5 means no real change.
+- **Pickups:**
+  - `suggest_pickups` can plan for next week (`matchup_period`), with that week's games, add limit and start date.
+    On the last day of a week it points there.
+  - Each pickup lists the dates he plays, so back-to-backs stand out when you have adds to spare.
+  - On the last day of a week, the timing note says whether an add counts toward this week or next. Once that day's
+    games start, ESPN counts it toward next week.
+- **Testing:**
+  - Accuracy is now measured on eight seasons instead of three, and against a spreadsheet.
+  - Real pickups from past seasons are now replayed, to measure how much they helped teams win.
+  - New [evals](evals/README.md) check how well Claude uses the tools, on 18 questions from real use.
+- **Releases:** one script bumps the version and tags it, and each release is also published to the MCP registry.
 
 ### 0.2.0 (beta)
 
