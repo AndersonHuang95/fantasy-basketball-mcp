@@ -9,6 +9,7 @@ import pytest
 from espn_api.basketball.constant import STATS_MAP
 from keyring.backend import KeyringBackend
 
+from fantasy_basketball_mcp import analysis
 from fantasy_basketball_mcp.config import Config
 from fantasy_basketball_mcp.espn import build_league_data
 from fantasy_basketball_mcp.season import NBA_TIMEZONE
@@ -147,6 +148,12 @@ def league_settings(slots=None):
             "matchupLimitPerScoringPeriod": True,
         },
     }
+
+
+@pytest.fixture(autouse=True)
+def frozen_clock(monkeypatch):
+    """Forecasts count only games that have not tipped off, so pin "now" to the fake league's today."""
+    monkeypatch.setattr(analysis, "now_eastern", lambda: NOW)
 
 
 @pytest.fixture
