@@ -10,10 +10,12 @@ from fantasy_basketball_mcp.pickups import suggest_pickups
 
 
 @pytest.mark.parametrize(
-    ("per_day", "limit", "days", "expected"),
+    ("per_day", "limit", "game_days", "expected"),
     [
         (True, 4 / 7, 7, 4),  # a normal week
-        (True, 4 / 7, 6, 3),  # the short first week
+        (True, 4 / 7, 6, 3),  # the short first week, or a day off such as Christmas Eve
+        (True, 4 / 7, 5, 3),  # 2.86: ESPN rounds to the nearest, as 14 real teams found
+        (True, 4 / 7, 8, 5),  # 4.57: two playoff weeks around the All-Star break
         (True, 0.571, 7, 4),  # the same limit, if ESPN ever rounds it
         (True, 0.571, 14, 8),
         (True, 4 / 7, 14, 8),  # a two-week playoff matchup
@@ -23,8 +25,8 @@ from fantasy_basketball_mcp.pickups import suggest_pickups
         (False, None, 7, None),
     ],
 )
-def test_limit_for_a_matchup(per_day, limit, days, expected):
-    assert MoveRules(limit, per_day, None).matchup_limit(days) == expected
+def test_limit_for_a_matchup(per_day, limit, game_days, expected):
+    assert MoveRules(limit, per_day, None).matchup_limit(game_days) == expected
 
 
 def test_settings_without_limits_are_unlimited():
@@ -40,8 +42,41 @@ def test_moves_left_this_matchup(data):
         "used_this_season": 11,
         "season_limit": None,
         "waiver_rank": 1,
+        "limit_note": "4 adds for this matchup. The limit depends on how many days have NBA games, "
+        "so check each week.",
     }
     assert data.move_summary(None) is None
+
+
+def without_games_on(data, *days):
+    for games in data.league.pro_schedule.values():
+        for day in days:
+            games.pop(str(day), None)
+    return data
+
+
+def test_a_day_without_nba_games_lowers_the_limit(data):
+    moves = without_games_on(data, 59).move_summary(1)
+    assert (moves["limit_this_matchup"], moves["left_this_matchup"]) == (3, 2)
+    assert "6 of 7 days" in moves["limit_note"]
+    assert "Dec 17" in moves["limit_note"]
+
+
+def test_an_unpublished_schedule_does_not_mean_no_adds(data):
+    assert without_games_on(data, *range(56, 63)).move_summary(1)["limit_this_matchup"] == 4
+
+
+def test_a_fixed_limit_ignores_days_off(data):
+    data = replace(data, move_rules=MoveRules(4, False, None))
+    moves = without_games_on(data, 59).move_summary(1)
+    assert moves["limit_this_matchup"] == 4
+    assert "limit_note" not in moves
+
+
+def test_upcoming_limits_differ_by_matchup(data):
+    limits = without_games_on(data, 65).upcoming_limits()
+    assert (limits[9], limits[10], limits[11]) == (4, 3, 4)
+    assert 8 not in limits
 
 
 def test_season_limit_also_counts(data):

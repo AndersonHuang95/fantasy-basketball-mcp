@@ -1,8 +1,8 @@
 """Who to add this week, who to drop for them, and what that costs later."""
 
 import datetime as dt
-from collections.abc import Collection, Mapping, Sequence
-from dataclasses import dataclass, replace
+from collections.abc import Mapping, Sequence
+from dataclasses import replace
 from typing import Any
 
 from .analysis import (
@@ -13,23 +13,22 @@ from .analysis import (
     notes_by_name,
     require_category_league,
 )
-from .constants import PICKUP_GAIN_KEPT, PICKUP_SIMULATIONS, WORTHWHILE_PICKUP_GAIN, Position
+from .constants import COIN_FLIP_GAP, PICKUP_GAIN_KEPT, PICKUP_SIMULATIONS, Position
 from .espn import LeagueData
 from .espn_types import EspnPlayer, EspnTeam
+from .gameplan import Choices, game_plan, make_week
 from .outlook import OutlookBuilder
 from .plain import RATING_SCALE, in_words
-from .projection import PlayerOutlook, project_team
+from .projection import PlayerOutlook
+from .ranking import Pickup, rank_pickups, shortlist
 from .roles import describe_role
 from .season import MatchupPeriod, ScoringPeriod
-from .simulation import MatchupOdds, Totals, matchup_odds, sample_weeks
+from .simulation import MatchupOdds
 from .trade import RosterRules, SeasonModel, fit_roster
 from .trade_tools import season_frames
 from .waivers import WAIVERS_UNKNOWN
 
 POOL_SIZE = 150  # most-owned available players
-SHORTLIST_BY_RATING = 7
-SHORTLIST_BY_GAMES = 8
-DROP_CANDIDATES = 3
 CATEGORY_CHANGE_SHOWN = 0.02
 LAST_DAYS = 1  # days left in a matchup when a pickup should be for the next one
 
@@ -63,95 +62,6 @@ def pickup_status(
 
 
 # --------------------------------------------------------------------------- #
-# Ranking (knows nothing about ESPN, so the backtest can use it too)          #
-# --------------------------------------------------------------------------- #
-
-
-@dataclass(frozen=True)
-class Week:
-    """The matchup a pickup has to help win."""
-
-    opponent: Sequence[Totals]  # simulated
-    banked: Mapping[str, float]  # what my team has already scored
-    periods: Sequence[ScoringPeriod]
-    slot_counts: Mapping[str, int]
-    categories: Sequence[str]
-    seed: str
-    simulations: int = PICKUP_SIMULATIONS
-
-    def odds(self, roster: Sequence[PlayerOutlook]) -> MatchupOdds:
-        projection = project_team(roster, self.slot_counts, self.periods).with_pickups(len(self.periods))
-        # The same seed for every version of the roster, so differences are not luck.
-        mine = sample_weeks(projection, self.seed, self.banked, self.simulations)
-        return matchup_odds(mine, self.opponent, self.categories)
-
-
-@dataclass(frozen=True)
-class Pickup:
-    add: PlayerOutlook
-    drop: PlayerOutlook | None  # None if there is an open spot
-    before: MatchupOdds
-    after: MatchupOdds
-
-    @property
-    def simulated_gain(self) -> float:
-        return self.after.win_share - self.before.win_share
-
-    @property
-    def realistic_gain(self) -> float:
-        """Picking the best of many options also picks the luckiest, so most of the gain is not real."""
-        return self.simulated_gain * PICKUP_GAIN_KEPT
-
-    @property
-    def worth_a_move(self) -> bool:
-        return self.simulated_gain >= WORTHWHILE_PICKUP_GAIN
-
-
-def shortlist(
-    available: Sequence[PlayerOutlook], periods: Sequence[ScoringPeriod], worthless: float
-) -> tuple[PlayerOutlook, ...]:
-    """The best players per game, and those whose games left add up to the most.
-
-    ``worthless`` is the rating of a player who produces nothing.
-    """
-    games = {p.player_id: sum(p.can_play(d) for d in periods) for p in available}
-    useful = [p for p in available if games[p.player_id]]
-    by_rating = sorted(useful, key=lambda p: p.value, reverse=True)[:SHORTLIST_BY_RATING]
-    by_games = sorted(useful, key=lambda p: (p.value - worthless) * games[p.player_id], reverse=True)
-    chosen = {p.player_id: p for p in (*by_rating, *by_games[:SHORTLIST_BY_GAMES])}
-    return tuple(chosen.values())
-
-
-def rank_pickups(
-    roster: Sequence[PlayerOutlook],
-    candidates: Sequence[PlayerOutlook],
-    week: Week,
-    active_spots: int,
-    keep: Collection[int] = (),
-) -> tuple[Pickup, ...]:
-    """The best drop for each candidate, biggest gain first. Moves that do not help are left out.
-
-    ``roster`` excludes injured reserve.
-    """
-    before = week.odds(roster)
-    droppable = sorted((p for p in roster if p.player_id not in keep), key=lambda p: p.value)
-    drops: Sequence[PlayerOutlook | None] = droppable[:DROP_CANDIDATES]
-    if len(roster) < active_spots:
-        drops = [None]
-    best = []
-    for add in candidates:
-        options = [
-            Pickup(add, drop, before, week.odds([*(p for p in roster if p is not drop), add]))
-            for drop in drops
-        ]
-        if options:
-            best.append(max(options, key=lambda o: o.simulated_gain))
-    return tuple(
-        sorted((p for p in best if p.simulated_gain > 0), key=lambda p: p.simulated_gain, reverse=True)
-    )
-
-
-# --------------------------------------------------------------------------- #
 # The tool                                                                    #
 # --------------------------------------------------------------------------- #
 
@@ -176,27 +86,24 @@ def suggest_pickups(
     roster = tuple(
         p if p.plays_again else replace(p, value=worthless) for p in active_players(sides.mine.players)
     )
-    week = Week(
-        opponent=sample_weeks(
-            sides.theirs.projection, f"team-{sides.theirs.team_id}", sides.theirs.so_far, PICKUP_SIMULATIONS
-        ),
-        banked=sides.mine.so_far,
-        periods=sides.periods,
-        slot_counts=data.slot_counts,
-        categories=data.categories,
-        seed=f"team-{team.team_id}",
-    )
+    week = make_week(data, team, sides)
     available, notes = builder.build_all(pool.values())
     waivers = data.waivers or {}
     protected = _ids_to_keep(team, keep)
 
     def best(players: Sequence[PlayerOutlook]) -> tuple[Pickup, ...]:
         candidates = shortlist(players, sides.periods, worthless)
-        return rank_pickups(roster, candidates, week, data.roster_spots, protected)[:limit]
+        return rank_pickups(roster, candidates, week, data.roster_spots, protected)
 
-    free = best([p for p in available if p.player_id not in waivers])
-    claims = best([p for p in available if p.player_id in waivers])
-    season = _SeasonCost(data, team, builder) if free or claims else None
+    addable = [p for p in available if p.player_id not in waivers]
+    ranked = best(addable)
+    free = ranked[:limit]
+    claims = best([p for p in available if p.player_id in waivers])[:limit]
+    season = _SeasonCost(data, team, builder)
+    moves = data.move_summary(team.team_id, sides.matchup_period)
+    adds_left = moves["left_this_matchup"] if moves else None
+    choices = Choices(roster, addable, ranked, week, data.roster_spots, protected, worthless, adds_left)
+    strategy = game_plan(data, team, sides, builder, choices, season.change, limit)
     everyone = [p for t in data.league.teams for p in t.roster] + list(pool.values())
 
     def describe(pickup: Pickup) -> dict[str, Any]:
@@ -214,15 +121,22 @@ def suggest_pickups(
             },
             "drop": pickup.drop.name if pickup.drop else None,
             **_gain(pickup, data.categories),
-            "if_kept_all_season": season.change(pickup) if season else None,
+            "if_kept_all_season": season.change(pickup),
             "role": describe_role(player, everyone, data, sides.all_periods[-1]),
         }
 
     can_drop = len(roster) < data.roster_spots or any(p.player_id not in protected for p in roster)
     worth_it = [p for p in (*free, *claims) if p.worth_a_move]
     named = {p.add.name for p in (*free, *claims)} | {p.name for p in roster}
-    moves = data.move_summary(team.team_id, sides.matchup_period)
-    advice = _no_adds_left(moves) or _advice(free, claims, bool(worth_it), can_drop)
+    named |= {s["add"] for s in strategy["stashes"]}
+    advice = (
+        _no_adds_left(moves)
+        or _lopsided_advice(strategy, can_drop)
+        or _advice(free, claims, bool(worth_it), can_drop, strategy)
+    )
+    same = _interchangeable(free)
+    if same and free[0].worth_a_move:
+        advice += f" {', '.join(same)} are within 1 point of each other, so any of them will do."
     return {
         "as_of": sides.as_of,
         "matchup_period": sides.matchup_period,
@@ -230,6 +144,8 @@ def suggest_pickups(
         "win_probability_now": round(week.odds(roster).win_share, 3),
         "moves": moves,
         "advice": advice + _next_matchup_hint(data, sides),
+        "strategy": strategy,
+        "interchangeable": same,
         **_timing(data, team, sides, builder.now, builder.today),
         "free_agents": [describe(p) for p in free],
         "on_waivers": [describe(p) for p in claims],
@@ -341,15 +257,54 @@ def _no_adds_left(moves: Mapping[str, int | None] | None) -> str | None:
     return f"No adds left this season: all {season} used. The players below are for reference only."
 
 
-def _advice(free: Sequence[Pickup], claims: Sequence[Pickup], worth_it: bool, can_drop: bool) -> str:
+def _interchangeable(ranked: Sequence[Pickup]) -> list[str]:
+    """The best pickup and those too close to it to tell apart, or nobody if it stands out."""
+    names = [p.add.name for p in ranked if ranked[0].realistic_gain - p.realistic_gain < COIN_FLIP_GAP]
+    return names if len(names) > 1 else []
+
+
+def _lopsided_advice(strategy: Mapping[str, Any], can_drop: bool) -> str | None:
+    """In a lopsided week, how much a pickup helps this week is the wrong question."""
+    if not can_drop or strategy["recommendation"] == "push":
+        return None
+    if strategy["recommendation"] == "swing":
+        return f"{strategy['why']} strategy.plan lists the moves." if strategy["plan"] else strategy["why"]
+    if any(s["worth_a_move"] for s in strategy["stashes"]):
+        return f"{strategy['why']} strategy.stashes lists them."
+    advice = (
+        f"{strategy['why']} No free agent helps next week enough to matter, though, so standing pat is fine."
+    )
+    lasting = next((s for s in strategy["stashes"] if (s["if_kept_all_season"] or 0) > 0), None)
+    if lasting:
+        drop = f" for {lasting['drop']}" if lasting["drop"] else ""
+        advice += (
+            f" If an add would go unused, the best small upgrade is {lasting['add']}{drop}: "
+            f"{100 * lasting['realistic_gain']:+.0f} points in matchup {lasting['helps_matchup']}, "
+            f"{100 * lasting['change_this_matchup']:+.0f} in this one."
+        )
+    return advice
+
+
+def _advice(
+    free: Sequence[Pickup],
+    claims: Sequence[Pickup],
+    worth_it: bool,
+    can_drop: bool,
+    strategy: Mapping[str, Any],
+) -> str:
     if not can_drop:
         return "Nobody can be dropped: every player is on the keep list."
     if not free and not claims:
         return "Stand pat: no available player improves this week's chances."
+    plan = strategy["plan"]
+    together = bool(plan) and plan["worth_making"] and len(plan["moves"]) > 1
     if not worth_it:
+        if together:
+            return "No single move matters much, but the moves in strategy.plan do when made together."
         return "Standing pat is fine: every available gain is too small to matter."
     return (
         "Moves marked worth_a_move are big enough to matter. Weigh them against the cost if kept all season."
+        + (" strategy.plan is the best way to use the adds left together." if together else "")
     )
 
 

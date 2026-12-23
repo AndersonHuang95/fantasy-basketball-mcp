@@ -8,7 +8,10 @@ An MCP server that reads an ESPN league, projects each team's week, and simulate
 | --- | --- |
 | What tools can the LLM call? | `server.py` |
 | How is a weekly forecast put together? | `analysis.py` |
-| Who should I add and drop? | `pickups.py` |
+| Who should I add and drop? | `pickups.py`, ranked by `ranking.py` |
+| Who should I start or sit, and does it matter? | `start_sit.py` |
+| Is this week close, won or lost, and what should I do about it? | `strategy.py` |
+| Which moves work best together? Who is worth stashing for next week? | `gameplan.py` |
 | Why did a player's minutes change? | `roles.py` |
 | How is a trade judged, or found? | `trade_tools.py` |
 | When is an injured player back? Who has games left? | `outlook.py`, using ESPN's report from `injuries.py` |
@@ -30,8 +33,8 @@ An MCP server that reads an ESPN league, projects each team's week, and simulate
 | Are the forecasts any good? | `backtest/` at the project root; not shipped |
 | How does a new version get published? | `RELEASING.md` |
 
-`lineup`, `season`, `attendance`, `projection`, `simulation`, `confidence`, `trade` and `trade_search` know nothing about
-ESPN or MCP, so they are the easiest to test and change.
+`lineup`, `season`, `attendance`, `projection`, `simulation`, `confidence`, `trade`, `trade_search`, `ranking` and `strategy` know
+nothing about ESPN or MCP, so they are the easiest to test and change.
 
 ## Path of a trade request
 
@@ -87,7 +90,12 @@ The other decision tools are variations:
 - ESPN has two scores. `cumulativeScore` gains a day's games overnight; `cumulativeScoreLive` moves during games.
   espn-api's `scoreboard` reads the first, so use `scores.fetch_score`. A game leaves the projection at tip-off, so a
   late score loses it entirely.
-- ESPN's weekly add limit can be a daily allowance: 0.571 a day means 4 in a 7-day matchup. Use `MoveRules`.
+- ESPN's weekly add limit can be a daily allowance: 0.571 a day means 4 in a full week. Only days with NBA games count,
+  and the result is rounded to the nearest whole number, so a week with one or two days off allows 3. Checked against nine
+  weeks of a real league. Use `LeagueData.move_summary`, never a fixed number.
+- A gap between two options needs a size, not just a direction. Return a verdict such as `coin_flip` with it, or the LLM
+  builds a confident case from stats that make no difference.
+- A week is only punted in the regular season, and only in leagues that count one win per matchup.
 - espn-api's `free_agents` includes players on waivers without saying so. Check `LeagueData.waivers`.
 - If a tool guesses (say, an injury return date), include the guess in the result. The LLM can then check it and call
   again with a correction.

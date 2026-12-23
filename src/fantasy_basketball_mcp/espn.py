@@ -4,7 +4,7 @@ import datetime as dt
 import logging
 import threading
 import time
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from functools import partial
 from types import SimpleNamespace
@@ -70,15 +70,33 @@ class LeagueData:
 
     def move_summary(
         self, team_id: int | None, matchup_period: MatchupPeriod | None = None
-    ) -> dict[str, int | None] | None:
+    ) -> dict[str, Any] | None:
         """Adds a team has used and has left in a matchup (the current one by default), or None if unknown."""
         moves = self.team_moves.get(team_id) if team_id is not None else None
         period = matchup_period or self.league.currentMatchupPeriod
         try:
-            days = len(self.calendar.days_in_matchup(period))
+            days = self.calendar.days_in_matchup(period)
         except ValueError:  # the season is over
             return None
-        return summarize_moves(self.move_rules, moves, period, days) if moves else None
+        if not moves:
+            return None
+        return summarize_moves(self.move_rules, moves, period, len(days), self._days_off(days))
+
+    def upcoming_limits(self) -> dict[int, int | None]:
+        """Adds allowed in each matchup from the current one on. They differ when some days have no NBA games."""
+        limits = {}
+        for period in sorted(p for p in self.calendar.matchup_weeks if p >= self.league.currentMatchupPeriod):
+            try:
+                days = self.calendar.days_in_matchup(period)
+            except ValueError:  # after the season ends
+                continue
+            limits[int(period)] = self.move_rules.matchup_limit(len(days) - len(self._days_off(days)))
+        return limits
+
+    def _days_off(self, days: Sequence[ScoringPeriod]) -> tuple[dt.date, ...]:
+        """Days without an NBA game. If none has one, the schedule is not out yet, so nothing is known to be off."""
+        off = tuple(self.calendar.date_of(d) for d in days if self.first_tip(d) is None)
+        return off if len(off) < len(days) else ()
 
 
 def fetch_league(config: Config) -> LeagueData:

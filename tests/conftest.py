@@ -19,6 +19,7 @@ OPENING_DAY = dt.date(2026, 10, 20)  # a Tuesday
 TODAY = 60  # Friday 2026-12-18
 FINAL_PERIOD = 100
 NOW = dt.datetime(2026, 12, 18, 12, 0, tzinfo=NBA_TIMEZONE)
+IDLE_NBA_TEAM = 30  # plays, but nobody in the fake league is on it
 ALL_SLOTS = ("PG", "SG", "SF", "PF", "C", "G", "F", "UT", "BE", "IR")
 
 
@@ -60,7 +61,7 @@ def raw_score(cats):
 
 
 class FakeLeague:
-    """Four teams; everyone plays for BOS, which plays every other day."""
+    """Four teams; everyone plays for BOS, which plays every other day. Some NBA team plays every day."""
 
     currentMatchupPeriod = 9
     scoringPeriodId = TODAY
@@ -72,7 +73,8 @@ class FakeLeague:
             playoff_team_count=4, trade_deadline=0, faab=False, acquisition_limit=-1, matchup_acquisition_limit=4,
         )  # fmt: skip
         games = {str(p): [{"date": tipoff_ms(p)}] for p in range(1, FINAL_PERIOD + 1, 1) if p % 2 == 0}
-        self.pro_schedule = {2: games}
+        every_day = {str(p): [{"date": tipoff_ms(p)}] for p in range(1, FINAL_PERIOD + 1)}
+        self.pro_schedule = {2: games, IDLE_NBA_TEAM: every_day}
         self.teams = [
             make_team(t, [make_player(t * 100 + i, scale=1.2 - 0.1 * i) for i in range(4)])
             for t in range(1, 5)

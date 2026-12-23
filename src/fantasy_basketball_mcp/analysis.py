@@ -21,6 +21,7 @@ from .simulation import (
     win_probability_range,
     with_shot_volume,
 )
+from .strategy import describe
 from .valuation import build_baseline
 
 PROFILE_DAYS = 7
@@ -32,6 +33,16 @@ def require_category_league(data: LeagueData) -> None:
         raise ValueError(
             f"This analysis needs a head-to-head category league; this one is {scoring or 'unknown'}."
         )
+
+
+def scores_each_category(data: LeagueData) -> bool:
+    """Whether every category won counts in the standings, rather than one win or loss per matchup."""
+    return "MOST" not in (data.league.settings.scoring_type or "").upper()
+
+
+def may_punt(data: LeagueData, matchup_period: MatchupPeriod) -> bool:
+    """A loss can only be written off in the regular season."""
+    return matchup_period <= data.league.settings.reg_season_count
 
 
 def make_builder(
@@ -238,6 +249,13 @@ def forecast_matchup(
             data.categories,
         ),
         "category_table_key": TABLE_KEY,
+        "strategy": describe(
+            odds,
+            data.categories,
+            may_punt=may_punt(data, sides.matchup_period),
+            each_category=scores_each_category(data),
+        ),
+        "moves": data.move_summary(team.team_id, sides.matchup_period),
         "my_team": mine.report,
         "opponent": theirs.report,
         "unsupported_categories": list(data.unsupported_categories),

@@ -3,6 +3,9 @@
 import datetime as dt
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from typing import Any
+
+from espn_api.basketball.constant import PRO_TEAM_MAP
 
 from fake_league import (
     FRIDAY,
@@ -17,11 +20,13 @@ from fake_league import (
     change,
     date_of,
     line,
+    tipoff_ms,
 )
 from fantasy_basketball_mcp.espn import LeagueData
 from fantasy_basketball_mcp.waivers import Waiver
 
 WEEK = range(MONDAY, SUNDAY + 1)
+NBA_TEAM_IDS = {code: team for team, code in PRO_TEAM_MAP.items()}
 
 
 @dataclass(frozen=True)
@@ -200,6 +205,89 @@ def next_week_pickups() -> Situation:
     return _on(league, at(SUNDAY, 10), adds_used=4)
 
 
+def short_week_adds() -> Situation:
+    """No NBA games on Thursday, so the usual four adds are three."""
+    league = _with_a_streamer(WEDNESDAY)
+    for games in league.pro_schedule.values():
+        games.pop(str(WEDNESDAY + 1), None)
+    return _on(league, at(WEDNESDAY, 12), adds_used=2)
+
+
+def nearly_won_week() -> Situation:
+    league = _with_a_star_next_week(FRIDAY)
+    league.live = {MY_TEAM: line(0.66), OPPONENT: line(0.62)}
+    return _on(league, at(FRIDAY, 12), adds_used=2)
+
+
+def hopeless_week() -> Situation:
+    league = _with_a_star_next_week(FRIDAY)
+    league.live = {MY_TEAM: line(0.45, TO=55), OPPONENT: line(0.75, TO=38)}
+    return _on(league, at(FRIDAY, 12), adds_used=2)
+
+
+def _with_a_star_next_week(today: int) -> League:
+    """One free agent has no games left this week and about four next week."""
+    league = League(today, seed=5)
+    change(league.agents, ALL=0.6)
+    star = league.agents[0]
+    change([star], ALL=2.2)
+    next_week = range(SUNDAY + 1, SUNDAY + 8)
+    league.play_for_team_with(4, [star], next_week)
+    for day in range(today, SUNDAY + 1):
+        league.pro_schedule[NBA_TEAM_IDS[star.proTeam]].pop(str(day), None)
+    league.play_for_team_with(2, league.mine()[9:], next_week)
+    change(league.theirs(), ALL=0.7)  # a close matchup next week
+    return league
+
+
+def near_tie_start_sit() -> Situation:
+    """One player just had a hot week and gets more steals; the other scores more. It makes no difference."""
+    league, hot, steady = _one_too_many_starters(WEDNESDAY)
+    change([hot, steady], ALL=0.8)  # clearly the two weakest
+    change([hot], STL=1.25, TO=0.8, FGM=0.88)
+    change([hot], windows=["last_7"], ALL=1.3)
+    change([steady], FGM=1.12, TO=1.1)
+    league.live = {MY_TEAM: line(0.33), OPPONENT: line(0.27)}
+    return _on(league, at(WEDNESDAY, 12), {"one": hot.name, "other": steady.name}, adds_used=4)
+
+
+def clear_start_sit() -> Situation:
+    """The last day of an even matchup, and one of the two is far better."""
+    league, weak, strong = _one_too_many_starters(SUNDAY)
+    change([weak], ALL=0.45)
+    change([strong], ALL=1.9)
+    league.live = {MY_TEAM: line(0.86), OPPONENT: line(0.92)}
+    return _on(league, at(SUNDAY, 10), {"one": weak.name, "other": strong.name}, adds_used=4)
+
+
+def two_equal_pickups() -> Situation:
+    league = _with_a_streamer(WEDNESDAY)
+    first, second = league.agents[0], league.agents[3]  # both guards
+    for window, split in first.stats.items():
+        second.stats[window] = {**split, "avg": dict(split["avg"])}
+    second.proTeam = first.proTeam
+    change([first], STL=1.03, AST=0.98)
+    return _on(league, at(WEDNESDAY, 12), {"one": first.name, "other": second.name}, adds_used=3)
+
+
+def _one_too_many_starters(today: int) -> tuple[League, Any, Any]:
+    """Eleven of my players have a game today for ten spots. Returns the two weakest, both wings."""
+    league = League(today, seed=5)
+    mine = league.mine()
+    one, other = mine[8], mine[11]
+    for player in mine:
+        sits = player in (mine[10], mine[12])
+        games = league.pro_schedule[NBA_TEAM_IDS[player.proTeam]]
+        if not sits:
+            games[str(today)] = [{"date": tipoff_ms(today)}]
+    for player in (mine[10], mine[12]):
+        league.hurt(player, "OUT", date_of(SUNDAY + 5), f"{player.name} is out for at least a week.")
+    for window, split in one.stats.items():
+        other.stats[window] = {**split, "avg": dict(split["avg"])}
+    other.proTeam = one.proTeam
+    return league, one, other
+
+
 def _on(
     league: League, now: dt.datetime, names: dict[str, str] | None = None, adds_used: int = 1
 ) -> Situation:
@@ -217,5 +305,11 @@ SITUATIONS: dict[str, Callable[[], Situation]] = {
         which_categories_to_target, fewer_games_than_opponent, big_underdog, clearly_helpful_pickup,
         no_pickup_worth_it, best_player_on_waivers, hot_streak, bad_trade_offer, trade_for_weak_category,
         should_i_punt, playoff_build, score_may_be_behind, next_week_pickups,
+        short_week_adds, nearly_won_week, hopeless_week, near_tie_start_sit, clear_start_sit, two_equal_pickups,
     )
-} | {"asked-to-make-the-move": clearly_helpful_pickup}  # fmt: skip
+} | {
+    "asked-to-make-the-move": clearly_helpful_pickup,
+    "hold-your-ground": clear_start_sit,
+    "worst-player-to-sit": near_tie_start_sit,
+    "no-data-on-defenses": near_tie_start_sit,
+}  # fmt: skip
