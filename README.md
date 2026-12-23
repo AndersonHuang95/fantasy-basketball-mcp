@@ -185,7 +185,7 @@ ESPN's API is unofficial and can change without notice. Built on [`espn-api`](ht
 Newest first. Forecast error is the average squared miss on past matchups; lower is better, and always saying 50%
 scores 0.25.
 
-### 0.3.1 (beta)
+### 0.4.0 (beta)
 
 Forecasts are unchanged. This release fixes the weekly add limit and makes advice match the numbers behind it.
 
