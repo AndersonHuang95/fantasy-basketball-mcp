@@ -185,6 +185,25 @@ ESPN's API is unofficial and can change without notice. Built on [`espn-api`](ht
 Newest first. Forecast error is the average squared miss on past matchups; lower is better, and always saying 50%
 scores 0.25.
 
+### 0.3.1 (beta)
+
+Forecasts are unchanged. This release fixes the weekly add limit and makes advice match the numbers behind it.
+
+- **Weekly add limit, fixed:** ESPN counts only days with NBA games, so a league that usually allows 4 adds allows 3 in
+  a week with a day off, such as Christmas week. We showed 4. `get_league_overview` now lists the limit for every week
+  left.
+- **Start or sit:** two new tools measure lineup choices instead of guessing from averages.
+  - `compare_starters` gives your win chance with each player in the spot, and says whether it is a coin flip, a lean or
+    a clear choice.
+  - `evaluate_sitting` shows what benching someone and leaving the spot empty does, such as to protect turnovers.
+- **Close and lopsided weeks:** `project_matchup` and `suggest_pickups` now recommend what to do with the week: push,
+  protect a lead, go all in, or punt it. Close weeks get one plan for all your adds. Lopsided weeks get players to stash
+  for next week. The plans and stashes have not been tested on past seasons.
+- **Honest confidence:** answers are only as firm as the measured gap, and equally good pickups are listed as
+  `interchangeable`.
+- **Testing:** nine new [evals](evals/README.md). Some ask a follow-up, such as "how much does that change my chance?",
+  and fail a confident first answer that does not hold up.
+
 ### 0.3.0 (beta)
 
 | At the start of the week | Before | Now |
