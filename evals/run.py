@@ -37,8 +37,8 @@ class Outcome:
     name: str
     run: int
     holdout: bool
-    asked: str
-    answer: str
+    asked: tuple[str, ...]
+    answers: tuple[str, ...]
     calls: tuple[dict, ...]
     checks: tuple[Check, ...]
     cost: float
@@ -51,30 +51,41 @@ class Outcome:
 
 def run_once(e: Eval, run: int, model: str, grader: str, tools: Mapping[str, str]) -> Outcome:
     situation = SITUATIONS[e["name"]]()
-    asked = e["ask"].format(**situation.names)
+    e = with_names(e, situation.names)
+    asked = (*e.get("before", []), e["ask"], *e.get("then", []))
     system = (
         "You are Claude, a helpful assistant chatting with a user in a desktop app. "
         f"The current date and time is {situation.now:%A, %B %d, %Y, %I:%M %p} ET."
     )
     serve = [sys.executable, str(Path(__file__).with_name("serve.py")), e["name"]]
-    reply, checks, cost = Reply("", (), 0.0), (), 0.0
+    reply, checks, cost = Reply((), (), 0.0), (), 0.0
     try:
-        reply = _retry(lambda: ask([*e.get("before", []), asked], model, system, serve))
+        reply = _retry(lambda: ask(asked, model, system, serve))
         cost = reply.cost
-        prompt = grader_prompt(e, asked, reply.text, reply.calls, tools)
+        prompt = grader_prompt(e, asked, reply.answers, reply.calls, tools)
 
         def grade() -> tuple[list[Check], float]:
             graded = ask([prompt], grader, "You are a careful, literal grader.")
             return read_grades(e, graded.text), graded.cost
 
         judged, grading_cost = _retry(grade)
-        checks = (*check_by_code(e, reply.text, reply.calls), *judged)
+        checks = (*check_by_code(e, "\n\n".join(reply.answers), reply.calls), *judged)
         cost += grading_cost
         error = None
     except (ClaudeError, GradingError) as exc:
         error = str(exc)
     calls = tuple(asdict(c) for c in reply.calls)
-    return Outcome(e["name"], run, bool(e.get("holdout")), asked, reply.text, calls, checks, cost, error)
+    return Outcome(e["name"], run, bool(e.get("holdout")), asked, reply.answers, calls, checks, cost, error)
+
+
+def with_names(e: Eval, names: Mapping[str, str]) -> Eval:
+    """Fill in the players' names wherever the eval mentions them."""
+
+    def fill(text: str) -> str:
+        return text.format(**names)
+
+    lists = {k: [fill(t) for t in e[k]] for k in ("before", "then", "must", "never") if k in e}
+    return {**e, **lists, "ask": fill(e["ask"]), "setup": fill(e["setup"])}
 
 
 def _retry(attempt: Callable[[], T]) -> T:

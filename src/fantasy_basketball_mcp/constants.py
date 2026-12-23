@@ -100,6 +100,7 @@ MEDIUM_CONFIDENCE_WIDTH = 0.20
 # Trades. On past seasons the predicted direction was right 82% of the time for changes
 # of 6 points or more, but only 57% below 3 (backtest/trades.py).
 MEANINGFUL_WIN_PROB_DELTA = 0.03
+COIN_FLIP_GAP = 0.01  # options closer than this are the same, whatever their stats say. A judgment call.
 # A category is strong or weak by its chance to be won against the rest of the league.
 STRONG_CATEGORY = 0.60
 WEAK_CATEGORY = 0.25  # past teams this weak kept losing it, so it is a candidate to punt
@@ -109,6 +110,12 @@ WEAK_CATEGORY = 0.25  # past teams this weak kept losing it, so it is a candidat
 PICKUP_GAIN_KEPT = 0.4
 WORTHWHILE_PICKUP_GAIN = 0.06  # before shrinking
 PICKUP_SIMULATIONS = 2000
+
+# Strategy. A judgment call, not a measurement: past favorites given 80-90% won 81% of the time, and 90%+ won 93%.
+BLOWOUT_CHANCE = 0.85  # a win or a loss this likely is a lopsided matchup
+TIGHT_CHANCE = 0.65  # neither side above this
+LIKELY_CATEGORY = 0.75  # a category this likely to be won, or lost, is not one to chase
+MAX_STASH_COST = 0.02  # win chance a likely winner may give up this week to help next week
 
 REPLACEMENT_POOL_SIZE = 75  # most-owned free agents considered
 REPLACEMENT_SAMPLE = 5  # replacement level = mean of this many best ones

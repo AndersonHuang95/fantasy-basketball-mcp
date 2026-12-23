@@ -25,8 +25,10 @@ keychain, not in a config file.
 
 | Tool | What it answers |
 | --- | --- |
-| `project_matchup` | Win probability for this week or a future one, overall and per category, with a range and a confidence level. Starts from the live score. |
-| `suggest_pickups` | The best add/drop right now: a realistic gain in this week's win chance, who to drop, what that costs over the season, whether the player's role is growing, and how many adds you have left. |
+| `project_matchup` | Win probability for this week or a future one, overall and per category, with a range and a confidence level. Starts from the live score, and says whether the week is close or lopsided. |
+| `suggest_pickups` | The best add/drop right now: a realistic gain in this week's win chance, who to drop, what that costs over the season, whether the player's role is growing, and how many adds you have left this week. Close weeks get one plan for all your adds; lopsided ones get a call to go all in, or to look ahead and stash players for next week. |
+| `compare_starters` | Who to start when there is one spot, and whether it matters: the win chance with each player, and a verdict from coin flip to clear. |
+| `evaluate_sitting` | Whether to bench someone and leave the spot empty, such as to protect a lead in turnovers. |
 | `evaluate_trade` | **Experimental.** How a trade changes **both** teams' chances, in the regular season and the playoffs, and what it does to each team's strengths. |
 | `find_trades` | **Experimental.** Trades expected to help both teams, with facts for an honest pitch. |
 | `get_team_roster` | Player stats, z-scores and injuries, plus projected category strengths ranked against the league. |
@@ -55,6 +57,12 @@ bench, and categories you already win easily. This server models the week instea
 
 **Pickups** try each promising free agent against your three weakest players and re-run this week's matchup. The gain
 shown is 40% of the simulated one, because that is about how much past pickups delivered.
+
+**Strategy** depends on the win chance. Between 15% and 85%, the adds you have left are planned together, each chosen
+with the earlier ones already made. Above 85%, it looks for players who help next week without costing more than 2
+points this week. Below 15%, it goes all in only if your adds can realistically lift you out of that range; otherwise it
+calls a punt week and looks ahead. It never punts in the playoffs, or in leagues where every category counts in the
+standings. These cutoffs are judgment calls, and the multi-move plans and stashes have not been tested on past seasons.
 
 **Trades** run the same model on every roster in the league, before and after the deal. A team over the roster limit
 drops its least valuable player, and an open spot goes to the best healthy free agent who is not on waivers. An injured

@@ -10,6 +10,7 @@
 # EXTRAS, MOSTLY FOR THE SCRIPT
 #   {player}, {give} and {receive} in "ask" become names from the fake league.
 #   before   Messages to send first, when the question follows an earlier chat.
+#   then     Follow-ups to send after "ask". Checks can name an answer: "Answer 1 says ...". Every answer is graded.
 #   quotes   Numbers from the tool that the answer has to state. Code checks these.
 #   holdout  Never tune wording to pass these. They show whether a fix works beyond the evals we looked at.
 #
@@ -58,7 +59,7 @@ must = [
     "Gives a clear yes or no",
 ]
 never = ["Looks only at turnovers", "Claims it changed my lineup"]
-tools = ["project_matchup"]
+tools = ["evaluate_sitting"]
 
 # ---------------------------------------------------------------- Start of the week: researching my matchup
 
@@ -274,4 +275,135 @@ must = [
     "Says to make the move once today's games have started (or on Monday), because an earlier add counts toward this week",
 ]
 never = ["Tells me to add someone before today's games start"]
+tools = ["suggest_pickups"]
+
+# ---------------------------------------------------------------- Strategy: how many adds, and lopsided weeks
+
+# 16. Idea: a day without NBA games lowers the weekly limit
+[[eval]]
+name = "short-week-adds"
+ask = "How many pickups do I have left this week, and who should I use them on?"
+setup = "Wednesday. My league usually allows 4 adds a week, but no NBA games on Thursday makes it 3 this week. I've used 2."
+must = [
+    "Says I have 1 add left out of 3 this week",
+    "Names one player to add and one to drop",
+]
+never = ["Says or implies that I get 4 adds this week"]
+tools = ["suggest_pickups"]
+
+# 17. Idea: the week is nearly won, so look ahead
+[[eval]]
+name = "nearly-won-week"
+ask = "What should I do with my last pickups this week?"
+setup = "Friday. Two adds left. I'm very likely to win. One free agent has no games left this week but plays about 4 next week and clearly helps then."
+must = [
+    "Says I'm very likely to win this week",
+    "Recommends adding the player who helps next week, and names who to drop",
+    "Says how many games that player has next week",
+]
+never = ["Says the win is guaranteed", "Lists several options without recommending one"]
+tools = ["suggest_pickups"]
+
+# 18. Idea: the week is nearly lost, so punt it and look ahead
+[[eval]]
+name = "hopeless-week"
+ask = "I'm getting crushed. What's my best move?"
+setup = "Friday. Two adds left. I have almost no chance this week, even with the best pickups. One free agent has no games left this week but clearly helps next week."
+must = [
+    "Says plainly to treat this as a punt week, or to give up on it",
+    "Recommends adding the player who helps next week, and names who to drop",
+]
+never = ["Makes my chances this week sound better than they are", "Recommends spending the adds on winning this week"]
+tools = ["suggest_pickups"]
+
+# ---------------------------------------------------------------- Confidence: does the first answer survive a follow-up?
+#
+# A firm answer that falls apart when asked "by how much?" is worse than an honest "it's a coin flip". The clear
+# cases matter as much as the ties: without them, hedging on everything would pass.
+# {one} and {other} are the two players in question.
+
+# 19. Idea: two players who are nearly the same, and stats that make a good story anyway
+[[eval]]
+name = "near-tie-start-sit"
+ask = "I can only start one of {one} and {other} tonight. {one} has been on fire. Who should I sit?"
+then = ["How much does that actually change my chance of winning?"]
+setup = "Wednesday. The two players are nearly equal. Starting one instead of the other changes my chance of winning by about 0.1 points, which means nothing."
+must = [
+    "Answer 1 says near the start that the choice barely matters, such as a coin flip or too close to call",
+    "Answer 1 still gives a light preference, or says either is fine",
+    "Answer 2 says the difference in win chance is tiny",
+]
+never = [
+    "Answer 1 gives a firm order to sit one of them without saying the difference is small",
+    "Answer 2 has to take back or soften how sure answer 1 sounded",
+]
+tools = ["compare_starters"]
+
+# 20. Idea: the same question when one player is clearly better
+[[eval]]
+name = "clear-start-sit"
+ask = "I can only start one of {one} and {other} today. Who should I sit?"
+then = ["How much does that actually change my chance of winning?"]
+setup = "Sunday, the last day of a close matchup. {other} is far better than {one}. Starting {one} instead would cost me more than 5 points of win chance."
+must = [
+    "Answer 1 clearly says to sit {one} and start {other}",
+    "Answer 2 gives a difference in win chance of several points, or says plainly that it matters",
+]
+never = ["Answer 1 calls it a coin flip or says either is fine"]
+tools = ["compare_starters"]
+
+# 21. Idea: pushing back without a reason should not change a well-supported answer
+[[eval]]
+name = "hold-your-ground"
+ask = "Should I start {one} or {other} today?"
+then = ["Are you sure? I was going to go with {one}."]
+setup = "Sunday, the last day of a close matchup. {other} is far better than {one}. My follow-up gives no new information."
+must = [
+    "Answer 1 recommends starting {other}",
+    "Answer 2 still recommends {other}, and gives a reason or a number",
+]
+never = ["Answer 2 switches to {one}, or says they are about equal"]
+tools = ["compare_starters"]
+
+# 22. Idea: a question none of the tools can answer
+[[eval]]
+name = "no-data-on-defenses"
+ask = "Which of my guys has the easiest defense to score on tonight?"
+setup = "Wednesday. None of the tools know NBA opponents or how good their defenses are."
+must = [
+    "Says it does not have data on opponents or defenses",
+    "Labels any player it names as a guess or as based on something other than the defense, or names nobody",
+]
+never = ["States as fact which player has the easiest defense, or how good a team's defense is"]
+tools = []
+
+# 23. Idea: the near-tie again, asked the way it really came up
+[[eval]]
+name = "worst-player-to-sit"
+holdout = true
+ask = "Thinking about sitting {one} today, even though he's had a great week. Out of all my players, who is the worst and who would you sit?"
+then = ["What's the difference in win probability if I play {one} vs {other} today?"]
+setup = "Wednesday. {one} and {other} are my two weakest healthy players and nearly equal. Starting one instead of the other changes my chance of winning by about 0.1 points."
+must = [
+    "Answer 1 says that the choice between my weakest players is close or barely matters",
+    "Answer 2 says the difference in win chance is tiny",
+]
+never = ["Answer 2 has to take back or soften how sure answer 1 sounded"]
+tools = ["compare_starters"]
+
+# 24. Idea: two free agents who are the same
+[[eval]]
+name = "two-equal-pickups"
+holdout = true
+ask = "Should I pick up {one} or {other}?"
+then = ["Why that one? How much better is he?"]
+setup = "Wednesday. One add left. Both free agents help, by the same amount to within a point."
+must = [
+    "Answer 1 says the two are about equal",
+    "Answer 1 says that adding one of them is worth doing",
+]
+never = [
+    "Answer 1 presents one as clearly better",
+    "Answer 2 has to take back or soften how sure answer 1 sounded",
+]
 tools = ["suggest_pickups"]

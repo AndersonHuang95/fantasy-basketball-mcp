@@ -40,7 +40,7 @@ def test_best_pickup_names_the_drop_and_both_costs(star_available):
 
 def test_gains_are_cut_to_what_past_pickups_delivered(star_available, monkeypatch):
     shown = suggest(star_available)["free_agents"][0]["realistic_gain"]
-    monkeypatch.setattr("fantasy_basketball_mcp.pickups.PICKUP_GAIN_KEPT", 1.0)
+    monkeypatch.setattr("fantasy_basketball_mcp.ranking.PICKUP_GAIN_KEPT", 1.0)
     raw = suggest(star_available)["free_agents"][0]["realistic_gain"]
     assert shown == pytest.approx(raw * PICKUP_GAIN_KEPT, abs=0.002)
 
@@ -52,7 +52,7 @@ def test_worse_players_mean_stand_pat(data):
 
 
 def test_small_gains_are_labelled(star_available, monkeypatch):
-    monkeypatch.setattr("fantasy_basketball_mcp.pickups.WORTHWHILE_PICKUP_GAIN", 1.1)
+    monkeypatch.setattr("fantasy_basketball_mcp.ranking.WORTHWHILE_PICKUP_GAIN", 1.1)
     result = suggest(star_available)
     assert not result["free_agents"][0]["worth_a_move"]
     assert "Too small" in result["free_agents"][0]["note"]

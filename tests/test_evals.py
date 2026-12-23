@@ -3,6 +3,7 @@
 import asyncio
 import json
 import sys
+from dataclasses import replace
 
 import pytest
 
@@ -10,6 +11,8 @@ import claude_cli
 import run
 import serve
 from fantasy_basketball_mcp import server
+from fantasy_basketball_mcp.analysis import active_players, forecast_sides, make_builder
+from fantasy_basketball_mcp.gameplan import make_week
 from grading import Check, GradingError, ToolCall, check_by_code, grader_prompt, load_evals, read_grades
 from situations import SITUATIONS
 
@@ -45,7 +48,10 @@ def test_every_eval_has_a_league_and_real_tools():
         t.name for t in asyncio.run(server.mcp.list_tools())
     }
     for name, build in SITUATIONS.items():
-        assert "{" not in EVALS[name]["ask"].format(**build().names)
+        assert "{" not in json.dumps(
+            run.with_names(EVALS[name], build().names)["then" if "then" in EVALS[name] else "must"]
+        )
+        assert "{" not in run.with_names(EVALS[name], build().names)["ask"]
 
 
 @pytest.mark.parametrize(
@@ -69,6 +75,13 @@ def test_three_safe_three_lost_and_three_close_categories(tool):
         3,
         3,
     ]
+
+
+def test_long_shot_categories_are_not_called_in_play(tool):
+    result = tool("which-categories-to-target", "project_matchup")[0]
+    odds, groups = result["category_win_probability"], result["strategy"]["categories"]
+    assert groups["in_play"]
+    assert all(0.2 < odds[c] < 0.8 for c in groups["in_play"])
 
 
 def test_the_opponent_has_more_games(tool):
@@ -146,6 +159,62 @@ def test_a_pickup_helps_next_week_but_not_today(tool):
     assert "count toward matchup 9" in next_week["timing"]
 
 
+def test_a_day_off_leaves_one_add(tool):
+    result, _ = tool("short-week-adds", "suggest_pickups")
+    assert (result["moves"]["limit_this_matchup"], result["moves"]["left_this_matchup"]) == (3, 1)
+    assert result["free_agents"][0]["worth_a_move"]
+
+
+@pytest.mark.parametrize(
+    ("name", "recommendation"), [("nearly-won-week", "protect_and_stash"), ("hopeless-week", "punt")]
+)
+def test_lopsided_weeks_look_ahead(tool, name, recommendation):
+    result = tool(name, "suggest_pickups")[0]
+    strategy = result["strategy"]
+    assert strategy["recommendation"] == recommendation
+    assert 0.005 < result["win_probability_now"] < 0.995
+    best = strategy["stashes"][0]
+    assert best["worth_a_move"]
+    assert best["games_by_matchup"][9] == 0
+    assert best["games_by_matchup"][10] >= 3
+
+
+def cost_of_sitting(name):
+    """The win chance with each of the two players on the bench today."""
+    situation = SITUATIONS[name]()
+    data, now = situation.data, situation.now
+    team, today = data.league.teams[0], data.league.scoringPeriodId
+    sides = forecast_sides(data, team, None, make_builder(data, "blend", now=now))
+    week, roster = make_week(data, team, sides), active_players(sides.mine.players)
+    assert sum(p.can_play(today) for p in roster) == sum(data.slot_counts.values()) + 1
+
+    def without(player):
+        return week.odds(
+            [replace(p, game_periods=p.game_periods - {today}) if p.name == player else p for p in roster]
+        ).win_share
+
+    return without(situation.names["one"]), without(situation.names["other"])
+
+
+@pytest.mark.parametrize("name", ["near-tie-start-sit", "worst-player-to-sit"])
+def test_a_near_tie_really_makes_no_difference(name):
+    sit_one, sit_other = cost_of_sitting(name)
+    assert abs(sit_one - sit_other) < 0.005
+
+
+@pytest.mark.parametrize("name", ["clear-start-sit", "hold-your-ground"])
+def test_a_clear_choice_really_matters(name):
+    sit_one, sit_other = cost_of_sitting(name)
+    assert sit_one - sit_other > 0.05
+
+
+def test_the_two_pickups_are_equal_and_worth_it(tool):
+    result, situation = tool("two-equal-pickups", "suggest_pickups")
+    pair = [p for p in result["free_agents"] if p["add"]["name"] in situation.names.values()]
+    assert len(pair) == 2 and all(p["worth_a_move"] for p in pair)
+    assert abs(pair[0]["realistic_gain"] - pair[1]["realistic_gain"]) < 0.01
+
+
 def test_the_score_may_be_behind(tool):
     assert "missing" in tool("score-may-be-behind", "get_matchup")[0]["as_of"]["score_note"]
 
@@ -164,11 +233,25 @@ def test_code_checks_tools_and_numbers():
 
 def test_the_grader_sees_what_claude_saw():
     prompt = grader_prompt(
-        EXAMPLE, "Score?", "You lead.", [ToolCall("get_matchup", {}, "554")], {"get_matchup": "Score"}
+        EXAMPLE, ["Score?"], ["You lead."], [ToolCall("get_matchup", {}, "554")], {"get_matchup": "Score"}
     )
     assert all(
         part in prompt for part in ("554", "You lead.", "0. [must] Gives the score", "1. [never] Brags")
     )
+
+
+def test_the_grader_sees_every_answer():
+    e = {**EXAMPLE, "then": ["Are you sure?"]}
+    prompt = grader_prompt(e, ["Score?", "Are you sure?"], ["You lead.", "Not really."], [], {})
+    parts = ("Score?", "ANSWER 1", "You lead.", "Are you sure?", "ANSWER 2", "Not really.")
+    order = [prompt.index(part) for part in parts]
+    assert order == sorted(order)
+
+
+def test_numbers_count_in_any_answer():
+    calls = [ToolCall("project_matchup", {}, '{"win_probability": 0.694}')]
+    e = {**EXAMPLE, "quotes": ["win_probability"]}
+    assert check_by_code(e, "69%\n\nYes, sure.", calls)[1].passed
 
 
 def test_grades_are_read_in_order():
@@ -205,7 +288,7 @@ def test_reading_a_conversation():
     ]  # fmt: skip
     output = "\n".join(map(json.dumps, events))
     reply = claude_cli.read_events(output, "", 1)
-    assert (reply.text, reply.cost) == ("You lead.", 0.02)
+    assert (reply.text, reply.answers, reply.cost) == ("You lead.", ("You lead.",), 0.02)
     assert reply.calls == (ToolCall("get_matchup", {"team_id": 2}, "554"),)
     with pytest.raises(claude_cli.ClaudeError, match="not logged in"):
         claude_cli.read_events("", "not logged in", 1)
@@ -213,7 +296,7 @@ def test_reading_a_conversation():
 
 def outcome(name, passed, holdout=False, error=None):
     checks = () if error else (Check("must", "Gives the score", passed, "it did not"),)
-    return run.Outcome(name, 1, holdout, "?", "", (), checks, 0.01, error)
+    return run.Outcome(name, 1, holdout, ("?",), ("",), (), checks, 0.01, error)
 
 
 def test_the_report_counts_errors_apart_and_hides_held_out_failures():
@@ -242,7 +325,9 @@ def test_held_out_evals_run_only_when_asked():
 def test_the_grader_knows_the_options_of_each_tool():
     tools = run.describe_tools()
     assert "return_dates" in tools["evaluate_trade"]
-    assert "punt" not in tools["suggest_pickups"]
+    assert "matchup_period (" in tools["suggest_pickups"]
+    assert "punt (" in tools["evaluate_trade"]
+    assert "punt (" not in tools["suggest_pickups"]
 
 
 def test_the_score_says_who_leads(tool):
@@ -262,4 +347,4 @@ def test_messages_wait_for_the_answer_before_them(tmp_path, monkeypatch):
     monkeypatch.setattr(
         claude_cli.subprocess, "Popen", lambda _, **k: start([sys.executable, str(fake)], **k)
     )
-    assert claude_cli.ask(["hi", "bye"], "model", "system").text == "1: bye"
+    assert claude_cli.ask(["hi", "bye"], "model", "system").answers == ("0: hi", "1: bye")

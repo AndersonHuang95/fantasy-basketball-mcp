@@ -26,6 +26,8 @@ from .pickups import pickup_status
 from .pickups import suggest_pickups as rank_suggestions
 from .scores import fetch_score
 from .season import MatchupPeriod
+from .start_sit import compare_starters as compare
+from .start_sit import evaluate_sitting as sitting
 from .trade_tools import analyze_trade
 from .trade_tools import find_trades as search_trades
 from .valuation import Baseline, build_baseline, games_played, per_game
@@ -68,12 +70,39 @@ mcp = FastMCP(
     instructions=(
         "Read-only access to an ESPN fantasy basketball league (head-to-head categories). Start with "
         "get_league_overview to learn team ids.\n"
+        "- Be exactly as sure as the numbers. Before choosing between options, get the win chance with each one, and "
+        "let the gap set the tone of your first sentence: under 1 point is a coin flip, so say that either is fine "
+        "before any light preference; 1 to 3 is a lean; more is a firm pick with the gap stated. Per-game stats and "
+        "category edges explain a gap but never show that there is one. If no tool measured it, say so in the first "
+        "sentence and call your pick a guess; if no tool has the data, say you don't know. Never write anything you "
+        "would have to take back if asked 'by how much?'. If the user disagrees without new facts, keep a "
+        "measured answer and repeat the number. While games remain, say over 99% or under 1%, never 100%, 0% or a "
+        "lock.\n"
+        "- Weekly add limit: never assume one, and never reuse last week's. It changes with league settings and "
+        "with days that have no NBA games. Before saying how many pickups the user has, read moves "
+        "(limit_this_matchup, left_this_matchup) for that matchup from suggest_pickups or project_matchup. For "
+        "later weeks use add_limit_by_matchup. null means no limit. When limit_note says days off lowered it, "
+        "tell the user.\n"
         "- Weekly outlook or 'will I win': project_matchup. Show category_table as a markdown table (Category | "
-        "You | Opponent | Your chance) with category_table_key under it, then the overall chance.\n"
+        "You | Opponent | Your chance) with category_table_key under it, then the overall chance. End with "
+        "strategy.\n"
+        "- Which categories to focus on: those in_play, counted against needed_to_win; never one likely_lost.\n"
+        "- strategy says what kind of week it is. Commit to one recommendation and lead with it, instead of listing "
+        "options. push: name the plan's adds and drops, or say to hold if worth_making is false or there is no "
+        "plan. protect_and_stash: say the win is likely but not certain, then the best stash. swing: say it is a "
+        "long shot, give the plan, the easiest_path_to_win and the categories to ignore. punt: say plainly to "
+        "treat it as a punt week, then who to stash and their games_by_matchup. swing_or_punt: call "
+        "suggest_pickups to settle it. A stash or plan not marked worth it is optional; say so. "
+        "Punting a week is the user's call, so say what it gives up.\n"
+        "- Who to start or sit: compare_starters, before giving any opinion. Open with its verdict: coin_flip means "
+        "say either is fine, lean means say it is slight, clear means say so with the gap. "
+        "Benching someone with the spot left empty, such as to protect turnovers: evaluate_sitting. Name the "
+        "categories it helps and the ones it puts at risk, above all any lead it could cost.\n"
         "- Who to pick up or drop: suggest_pickups, for this week or (matchup_period) a later one. Give "
         "in_words, the drop, the cost if kept all season and any waiver date, and say so when standing pat "
         "is fine. If moves.left_this_matchup is 0, lead with that and follow advice, which says whether the limit "
-        "is weekly or for the season. With adds to spare, point out back-to-backs in game_dates.\n"
+        "is weekly or for the season. With adds to spare, point out back-to-backs in game_dates. "
+        "Players listed under interchangeable are equally good; never present one as better.\n"
         "- Browsing available players: get_free_agents. Players under on_waivers cannot be added yet; always give "
         "the clear date and say that a claim can fail.\n"
         "- A specific trade: evaluate_trade, which models BOTH teams. Trade ideas: find_trades. Report both sides, "
@@ -203,7 +232,7 @@ def _by_value(summary: Mapping[str, Any]) -> float:
 
 @_tool
 def get_league_overview() -> dict[str, Any]:
-    """League settings, categories, lineup slots, adds left, and every team's id and name. Call this first."""
+    """League settings, categories, lineup slots, weekly add limits, adds left, and every team's id. Call first."""
     data = _cache.get()
     league, s = data.league, data.league.settings
     return {
@@ -224,6 +253,7 @@ def get_league_overview() -> dict[str, Any]:
         "uses_faab_waivers": s.faab,
         "my_team_id": data.config.team_id,
         "my_moves": data.move_summary(data.config.team_id),
+        "add_limit_by_matchup": data.upcoming_limits(),
         "teams": [{"team_id": t.team_id, "name": t.team_name, "abbrev": t.team_abbrev} for t in league.teams],
     }
 
@@ -313,7 +343,8 @@ def project_matchup(
     legal lineup daily, so injured players and games stuck on the bench do not count.
 
     category_table has one row per category: both teams' projected totals and your chance of
-    winning it, marked green, yellow or red as category_table_key explains.
+    winning it, marked green, yellow or red as category_table_key explains. strategy says whether the
+    week is close or lopsided and what to do; moves has this matchup's add limit and adds left.
     """
     data = _cache.get()
     return forecast_matchup(
@@ -456,12 +487,63 @@ def suggest_pickups(
     game_dates shows when each player plays. With adds to spare, favor games that come soon, such as a
     back-to-back: once played, the spot can go to the next pickup. realistic_gain assumes the player is
     kept to the end of the matchup, so it undervalues such short stays.
+
+    strategy gives the overall recommendation: push, protect_and_stash, swing or punt. Its plan is the
+    best set of moves for the adds left. In lopsided weeks, stashes are players to add now for the next
+    matchup, with what each one changes in this one.
     """
     data = _cache.get()
     team = _resolve_team(data, team_id)
     return rank_suggestions(
         data, team, position, keep or [], return_dates, limit, None, _matchup(matchup_period)
     )
+
+
+@_tool
+def compare_starters(
+    players: Annotated[
+        list[str],
+        Field(
+            min_length=2, max_length=5, description="Full names of the user's players competing for one spot."
+        ),
+    ],
+    date: Annotated[
+        str | None, Field(description="Day to decide (YYYY-MM-DD) in the current matchup. Defaults to today.")
+    ] = None,
+    team_id: TeamIdArg = None,
+    return_dates: ReturnDatesArg = None,
+) -> dict[str, Any]:
+    """Who to start or sit: the chance of winning the matchup with each player in the one open spot.
+
+    verdict says whether it matters: coin_flip, lean or clear. start_all means nobody has to sit. Use this
+    before recommending who to start, and to answer how much a start/sit choice changes the odds.
+    """
+    data = _cache.get()
+    return compare(data, _resolve_team(data, team_id), players, date, return_dates)
+
+
+@_tool
+def evaluate_sitting(
+    players: Annotated[
+        list[str] | None,
+        Field(
+            max_length=10,
+            description="Full names of players to consider benching. Defaults to every starter.",
+        ),
+    ] = None,
+    date: Annotated[
+        str | None, Field(description="Day to decide (YYYY-MM-DD) in the current matchup. Defaults to today.")
+    ] = None,
+    team_id: TeamIdArg = None,
+    return_dates: ReturnDatesArg = None,
+) -> dict[str, Any]:
+    """Whether to bench someone and leave the spot empty, e.g. to protect a lead in turnovers or FG%.
+
+    Lists what sitting each player does to the chance of winning the matchup and each category. To choose
+    between players for one spot, use compare_starters.
+    """
+    data = _cache.get()
+    return sitting(data, _resolve_team(data, team_id), players, date, return_dates)
 
 
 @_tool

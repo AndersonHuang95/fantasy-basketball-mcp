@@ -13,8 +13,8 @@ from dataclasses import dataclass, replace
 
 from fantasy_basketball_mcp.constants import PICKUP_SIMULATIONS, WORTHWHILE_PICKUP_GAIN
 from fantasy_basketball_mcp.lineup import optimal_starters
-from fantasy_basketball_mcp.pickups import Week, rank_pickups, shortlist
 from fantasy_basketball_mcp.projection import PlayerOutlook, project_team, to_components
+from fantasy_basketball_mcp.ranking import Week, rank_pickups, shortlist
 from fantasy_basketball_mcp.simulation import sample_weeks
 from fantasy_basketball_mcp.valuation import Baseline
 from history import (

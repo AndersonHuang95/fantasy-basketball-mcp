@@ -27,9 +27,14 @@ class ClaudeError(RuntimeError):
 
 @dataclass(frozen=True)
 class Reply:
-    text: str  # the last answer
+    answers: tuple[str, ...]  # one per message
     calls: tuple[ToolCall, ...]  # from the whole conversation
     cost: float  # at API prices, in dollars
+
+    @property
+    def text(self) -> str:
+        """The last answer."""
+        return self.answers[-1] if self.answers else ""
 
 
 def ask(messages: Sequence[str], model: str, system: str, server_command: Sequence[str] = ()) -> Reply:
@@ -87,7 +92,7 @@ def read_events(output: str, problems: str, expected: int) -> Reply:
         for b in blocks
         if b["type"] == "tool_use"
     )
-    return Reply(results[-1]["result"], calls, float(results[-1].get("total_cost_usd") or 0))
+    return Reply(tuple(r["result"] for r in results), calls, float(results[-1].get("total_cost_usd") or 0))
 
 
 def _text(content: str | list[Mapping[str, Any]]) -> str:

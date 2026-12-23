@@ -20,7 +20,7 @@ async def main() -> None:
             tools = (await client.list_tools()).tools
             unconfigured = await client.call_tool("get_standings", {})
     assert info.version == version("fantasy-basketball-mcp")
-    assert len(tools) == 11
+    assert len(tools) == 13
     assert "setup" in unconfigured.content[0].text
     print(f"{info.name} {info.version}: {len(tools)} tools")
 

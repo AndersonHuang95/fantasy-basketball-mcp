@@ -1,4 +1,4 @@
-"""Scores one answer. Code checks what it can; a second model judges the rest from a checklist."""
+"""Scores one conversation. Code checks what it can; a second model judges the rest from a checklist."""
 
 import json
 import re
@@ -10,7 +10,7 @@ from typing import Any
 
 EVALS = Path(__file__).parent / "evals.toml"
 REQUIRED = {"name", "ask", "setup", "must", "never", "tools"}
-OPTIONAL = {"before", "quotes", "holdout"}
+OPTIONAL = {"before", "then", "quotes", "holdout"}
 ROUNDING = 1.0  # percentage points: "about 70%" for 0.694 is fine
 PERCENT = re.compile(r"(\d+(?:\.\d+)?)\s*(?:%|percent)")
 
@@ -79,20 +79,28 @@ def _number(result: str, field: str) -> float | None:
 
 
 def grader_prompt(
-    e: Eval, asked: str, answer: str, calls: Sequence[ToolCall], tools: Mapping[str, str]
+    e: Eval,
+    asked: Sequence[str],
+    answers: Sequence[str],
+    calls: Sequence[ToolCall],
+    tools: Mapping[str, str],
 ) -> str:
     items = _items(e)
+    turns = [
+        f"USER {i}\n{question}\n\nANSWER {i}\n{answer}"
+        for i, (question, answer) in enumerate(zip(asked, answers, strict=True), start=1)
+    ]
     return "\n\n".join(
         (
-            "Grade a fantasy basketball assistant's answer against a checklist. Judge the answer as the user would "
-            "read it. Accept any wording that clearly does what a check asks. A hint is not enough.",
+            "Grade a fantasy basketball assistant's answers against a checklist. Judge them as the user would read "
+            "them. Accept any wording that clearly does what a check asks. A hint is not enough. A check that names "
+            "an answer, such as answer 1, is about that answer alone: a later answer cannot make up for it.",
             f"THE SITUATION\n{e['setup']}",
             "THE ASSISTANT'S TOOLS (it can do nothing else)\n"
             + "\n".join(f"- {n}: {d}" for n, d in tools.items()),
             "WHAT ITS TOOLS RETURNED\n"
             + "\n".join(f"{c.name}({json.dumps(dict(c.arguments))}) -> {c.result}" for c in calls),
-            f"THE QUESTION\n{asked}",
-            f"THE ANSWER\n{answer}",
+            "THE CONVERSATION\n" + "\n\n".join(turns),
             "THE CHECKLIST\n" + "\n".join(f"{i}. [{kind}] {text}" for i, (kind, text) in enumerate(items)),
             'For [must], "pass" is true if the answer does it. For [never], "pass" is true if the answer does NOT do '
             "it. Reply with only a JSON list, one entry per check, evidence first: "
