@@ -135,6 +135,36 @@ def _weak_free_agents(strength: float) -> Situation:
     return _on(league, at(WEDNESDAY, 12), adds_used=2)
 
 
+def plan_my_week() -> Situation:
+    """Good free agents on different days, so spreading four adds over the week helps."""
+    return _start_of_a_close_week(seed=5, strength=0.85)
+
+
+def planned_player_was_taken() -> Situation:
+    """One free agent stands out, and the follow-up says he is gone."""
+    league = League(MONDAY, seed=5)
+    change(league.agents, ALL=0.85)
+    star = league.agents[0]
+    change([star], ALL=2.2)
+    league.play_for_team_with(4, [star], WEEK)
+    return _on(league, at(MONDAY, 10), {"player": star.name}, adds_used=0)
+
+
+def week_not_worth_streaming() -> Situation:
+    return _start_of_a_close_week(seed=5, strength=0.45)
+
+
+def stream_without_losing_players() -> Situation:
+    """Using every spot gains more this week, but drops players who are worth more than that later."""
+    return _start_of_a_close_week(seed=4, strength=0.7)
+
+
+def _start_of_a_close_week(seed: int, strength: float) -> Situation:
+    league = League(MONDAY, seed=seed)
+    change(league.agents, ALL=strength)
+    return _on(league, at(MONDAY, 10), adds_used=0)
+
+
 def best_player_on_waivers() -> Situation:
     league = League(FRIDAY, seed=5)
     left = range(FRIDAY, SUNDAY + 1)
@@ -409,7 +439,8 @@ SITUATIONS: dict[str, Callable[[], Situation]] = {
         short_week_adds, nearly_won_week, hopeless_week, near_tie_start_sit, clear_start_sit, two_equal_pickups,
         star_could_return, news_settles_it, injury_that_does_not_matter, pickup_losing_his_role,
         pickup_with_good_news, pickup_with_old_news, news_is_down, drop_about_to_break_out,
-        small_moves_add_up,
+        small_moves_add_up, plan_my_week, planned_player_was_taken, week_not_worth_streaming,
+        stream_without_losing_players,
     )
 } | {
     "asked-to-make-the-move": clearly_helpful_pickup,

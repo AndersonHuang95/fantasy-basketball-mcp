@@ -121,6 +121,7 @@ class Situation:
     key: str  # the same for both teams, whose results are related
     when: str
     season: int
+    team: int
     roster: list[PlayerOutlook]
     pool: list[PlayerOutlook]  # everyone who could be added
     candidates: tuple[PlayerOutlook, ...]  # the ones the app would try
@@ -160,6 +161,7 @@ def situations(season: int, matchup: int) -> Iterator[Situation]:
                     key=f"{season}-{matchup}-{game['teams'][0]['team']}",
                     when=when,
                     season=season,
+                    team=me["team"],
                     roster=rated_like_the_app(outlooks(season, me["team"], days, baseline), days),
                     pool=pool,
                     candidates=candidates,

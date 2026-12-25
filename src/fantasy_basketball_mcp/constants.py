@@ -110,6 +110,10 @@ WEAK_CATEGORY = 0.25  # past teams this weak kept losing it, so it is a candidat
 PICKUP_GAIN_KEPT = 0.4
 WORTHWHILE_PICKUP_GAIN = 0.06  # before shrinking
 PICKUP_SIMULATIONS = 2000
+# A dated schedule of pickups compares many more options, so more of a small gain is luck. On past weeks, those below
+# this helped too little to tell from luck (backtest/streaming.py). They still count when the moves would clear the
+# bar above if all made at once, so that the tools agree. Schedules for one spot need only the bar above.
+WORTHWHILE_SCHEDULE_GAIN = 0.12  # before shrinking
 
 # Strategy. A judgment call, not a measurement: past favorites given 80-90% won 81% of the time, and 90%+ won 93%.
 BLOWOUT_CHANCE = 0.85  # a win or a loss this likely is a lopsided matchup

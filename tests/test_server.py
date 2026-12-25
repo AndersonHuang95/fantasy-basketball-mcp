@@ -56,6 +56,7 @@ async def test_every_tool_is_read_only_and_documented():
         ("get_recent_activity", {}, "activity"),
         ("evaluate_trade", {"give": ["Player 103"], "receive": ["Player 200"]}, "verdict"),
         ("suggest_pickups", {}, "advice"),
+        ("plan_week", {}, "advice"),
         ("compare_starters", {"players": ["Player 102", "Player 103"]}, "verdict"),
         ("evaluate_sitting", {}, "options"),
         ("find_trades", {"partner_team_id": 2}, "summary"),
@@ -81,6 +82,7 @@ async def test_tools_return_data(tool, arguments, key):
         ("get_recent_activity", {}, False),
         ("evaluate_trade", {"give": ["Player 103"], "receive": ["Player 200"]}, False),
         ("suggest_pickups", {}, True),
+        ("plan_week", {}, True),
         ("compare_starters", {"players": ["Player 102", "Player 103"]}, True),
         ("evaluate_sitting", {}, True),
         ("find_trades", {"partner_team_id": 2}, False),
@@ -112,6 +114,7 @@ async def test_get_player_shows_recent_form(league):
     ("tool", "arguments", "expected"),
     [
         ("suggest_pickups", {}, {"Star Agent"}),
+        ("plan_week", {}, {"Star Agent"}),
         ("compare_starters", {"players": ["Player 102", "Player 103"]}, {"Player 102", "Player 103"}),
         ("evaluate_trade", {"give": ["Player 103"], "receive": ["Player 200"]}, {"Player 103", "Player 200"}),
         ("project_matchup", {"matchup_period": 10}, {"Player 200"}),

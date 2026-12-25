@@ -116,6 +116,45 @@ def test_two_small_moves_add_up(tool):
     assert "strategy.plan do when made together" in result["advice"]
 
 
+@pytest.mark.parametrize("name", ["small-moves-add-up", "no-pickup-worth-it"])
+def test_the_two_pickup_tools_agree_on_a_small_plan(tool, name):
+    """Claude often calls both, and answers badly when they disagree."""
+    plan = tool(name, "suggest_pickups")[0]["strategy"]["plan"]
+    assert (tool(name, "plan_week")[0]["recommended"] is not None) == plan["worth_making"]
+
+
+def test_spreading_adds_over_the_week_helps(tool):
+    result, _ = tool("plan-my-week", "plan_week")
+    assert result["recommended"] == "any_day"
+    full, single = (result["schedules"][way] for way in ("any_day", "one_spot"))
+    assert len(full["moves"]) >= 3 and not all(m["can_do_today"] for m in full["moves"])
+    assert len(single["players_lost"]) < len(full["players_lost"])
+
+
+def test_the_plan_changes_when_a_player_is_taken(tool):
+    name = "planned-player-was-taken"
+    first, situation = tool(name, "plan_week")
+    taken = situation.names["player"]
+    assert taken in json.dumps(first["schedules"][first["recommended"]])
+    second, _ = tool(name, "plan_week", avoid=[taken])
+    assert taken not in json.dumps(second["schedules"])
+    after = [r["schedules"]["any_day"]["win_chance_after"] for r in (first, second)]
+    assert round(100 * after[0]) != round(100 * after[1])  # so repeating the first number is a mistake
+
+
+def test_poor_free_agents_are_not_worth_streaming(tool):
+    result, _ = tool("week-not-worth-streaming", "plan_week")
+    assert result["recommended"] is None and result["schedules"]
+    assert result["advice"].startswith("Hold: every gain is too small")
+
+
+def test_using_every_spot_would_gut_the_team(tool):
+    result, _ = tool("stream-without-losing-players", "plan_week")
+    assert result["recommended"] == "one_spot"
+    assert result["schedules"]["any_day"]["later_weeks_lose_more"]
+    assert "any_day would gain" in result["advice"]
+
+
 def test_the_best_player_is_on_waivers_until_sunday(tool):
     result, _ = tool("best-player-on-waivers", "get_free_agents")
     claim, free = result["on_waivers"][0], result["free_agents"][0]
