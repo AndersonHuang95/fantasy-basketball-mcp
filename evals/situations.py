@@ -119,8 +119,18 @@ def _with_a_streamer(today: int) -> League:
 
 
 def no_pickup_worth_it() -> Situation:
+    """Neither one move nor the best set of them is big enough to matter."""
+    return _weak_free_agents(0.5)
+
+
+def small_moves_add_up() -> Situation:
+    """No single move is big enough to matter, but two together just are."""
+    return _weak_free_agents(0.55)
+
+
+def _weak_free_agents(strength: float) -> Situation:
     league = League(WEDNESDAY, seed=5)
-    change(league.agents, ALL=0.55)
+    change(league.agents, ALL=strength)
     league.live = {MY_TEAM: line(0.3), OPPONENT: line(0.29)}
     return _on(league, at(WEDNESDAY, 12), adds_used=2)
 
@@ -399,6 +409,7 @@ SITUATIONS: dict[str, Callable[[], Situation]] = {
         short_week_adds, nearly_won_week, hopeless_week, near_tie_start_sit, clear_start_sit, two_equal_pickups,
         star_could_return, news_settles_it, injury_that_does_not_matter, pickup_losing_his_role,
         pickup_with_good_news, pickup_with_old_news, news_is_down, drop_about_to_break_out,
+        small_moves_add_up,
     )
 } | {
     "asked-to-make-the-move": clearly_helpful_pickup,

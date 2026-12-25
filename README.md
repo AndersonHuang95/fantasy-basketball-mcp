@@ -67,11 +67,10 @@ changes the numbers; it is there for the LLM to read and weigh.
 shown is 40% of the simulated one, because that is about how much past pickups delivered.
 
 **Strategy** depends on the win chance. Between 15% and 85%, the adds you have left are planned together, each chosen
-with the earlier ones already made. If every one of them is too small to matter alone, the plan is only offered as
-optional. Above 85%, it looks for players who help next week without costing more than 2
+with the earlier ones already made. Above 85%, it looks for players who help next week without costing more than 2
 points this week. Below 15%, it goes all in only if your adds can realistically lift you out of that range; otherwise it
 calls a punt week and looks ahead. It never punts in the playoffs, or in leagues where every category counts in the
-standings. These cutoffs are judgment calls, and the multi-move plans and stashes have not been tested on past seasons.
+standings. These cutoffs are judgment calls, and the stashes have not been tested on past seasons.
 
 **Trades** run the same model on every roster in the league, before and after the deal. A team over the roster limit
 drops its least valuable player, and an open spot goes to the best healthy free agent who is not on waivers. An injured
@@ -122,6 +121,19 @@ chosen using all eight seasons. Past injury reports were not available, so recen
 start of the week and +2.5 (±2.3) with three days left. Adding the hottest player instead changed it by +0.3 and -1.2.
 ± is the 95% margin, so only the late-week gain is clearly more than luck. These tests assume every claim
 succeeds, and leave out players who ended the season little owned, which may flatter them a little.
+
+**Several pickups together.** In 2,435 close weeks from 2019 to 2026, making the whole plan changed the win rate by +3.7
+points (±2.0) from the start of the week and +5.6 (±2.7) with three days left, against +1.6 and +2.5 for its first move
+alone. As many adds spent on the hottest players changed it by -1.5 and -4.7.
+
+| Plans by size | Weeks | Change in win rate |
+| --- | --- | --- |
+| One move is big enough to matter | 1,220 | +6.2 (±2.3) |
+| Only the moves together are | 777 | +4.2 (±2.8) |
+| Not even together | 438 | -0.3 (±2.9) |
+
+So a plan of small moves is recommended when its total passes the bar. Be careful with the middle row: those plans gained 9
+to 10 points a season in 2019 to 2022, but between -5 and +1.5 since, and totals just over the bar gained +2.6 (±5.8).
 
 **Do pickups matter at all?** In the same league, the pickups managers really made over five seasons raised their
 win rate from 40% to 50% in the weeks they made them, mostly through extra starts rather than clever picks. See
@@ -203,12 +215,13 @@ Forecasts are unchanged.
 - **News:** suggested pickups, drops, trades and starters come with ESPN's latest report on each player, and say who was
   checked and had none.
 - **Pickups:** `suggest_pickups` takes players to `avoid`, such as one who just lost his role, and plans again without them.
-  A plan made only of moves too small to matter alone is now optional, not recommended.
 - **Fixed:** `get_player` left out the last 7, 15 and 30 days.
 - **Fixed:** the server's instructions were longer than Claude Code allows, so it dropped the last ones, including to
   always give the range and confidence level.
 - **Testing:** eight new [evals](evals/README.md) on who plays and what the news says. They prompted the headline, `avoid`
-  and the shorter instructions above.
+  and the shorter instructions above. One more covers small moves that add up.
+- **Tested:** plans of several pickups helped in past seasons, even when no single move was big enough. See
+  [How accurate is it?](#how-accurate-is-it).
 
 ### 0.4.0 (beta)
 

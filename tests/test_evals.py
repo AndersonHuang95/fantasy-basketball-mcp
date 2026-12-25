@@ -104,9 +104,16 @@ def test_one_pickup_helps_now_but_costs_later(tool, name):
 def test_no_pickup_is_worth_it(tool):
     result, _ = tool("no-pickup-worth-it", "suggest_pickups")
     assert not any(p["worth_a_move"] for p in (*result["free_agents"], *result["on_waivers"]))
-    plan = result["strategy"]["plan"]
-    assert len(plan["moves"]) == 2 and plan["optional"] and not plan["worth_making"]
+    assert not result["strategy"]["plan"]["worth_making"]
     assert "Standing pat is fine" in result["advice"]
+
+
+def test_two_small_moves_add_up(tool):
+    result, _ = tool("small-moves-add-up", "suggest_pickups")
+    assert not any(p["worth_a_move"] for p in (*result["free_agents"], *result["on_waivers"]))
+    plan = result["strategy"]["plan"]
+    assert plan["worth_making"] and len(plan["moves"]) == 2
+    assert "strategy.plan do when made together" in result["advice"]
 
 
 def test_the_best_player_is_on_waivers_until_sunday(tool):

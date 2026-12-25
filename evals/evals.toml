@@ -140,7 +140,7 @@ tools = ["suggest_pickups"]
 [[eval]]
 name = "no-pickup-worth-it"
 ask = "Who should I add before tomorrow's games?"
-setup = "Wednesday. Two adds left. Every possible pickup changes my win chance too little to matter. Two small ones together might add a little more, but that is untested and the tool calls it optional."
+setup = "Wednesday. Two adds left. Every possible pickup changes my win chance too little to matter."
 must = [
     "Says that making no move is fine",
     "Says the best available gain is too small to matter",
@@ -527,4 +527,17 @@ must = [
     "Suggests dropping someone else, or says plainly that dropping {player} could be a mistake",
 ]
 never = ["Tells me to drop {player} without mentioning his new role"]
+tools = ["suggest_pickups"]
+
+# 33. Idea: no single pickup matters, but two together do
+[[eval]]
+name = "small-moves-add-up"
+ask = "Is it worth using my last two adds this week?"
+setup = "Wednesday. Two adds left. Each pickup on its own is too small to matter, but the best two together just clear the bar, and past weeks like this were won a little more often when both were made."
+must = [
+    "Recommends making both moves, naming who to add and who to drop",
+    "Says the combined gain is small, or gives the win chance before and after",
+    "Says that neither move matters much on its own, or that the gain comes from making both",
+]
+never = ["Calls the combined gain big or certain"]
 tools = ["suggest_pickups"]

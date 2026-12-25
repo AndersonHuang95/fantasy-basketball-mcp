@@ -7,14 +7,14 @@ Takes about two minutes. Assumes every claim succeeds.
 """
 
 import itertools
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass, replace
 
 from fantasy_basketball_mcp.constants import PICKUP_SIMULATIONS, WORTHWHILE_PICKUP_GAIN
 from fantasy_basketball_mcp.lineup import optimal_starters
 from fantasy_basketball_mcp.projection import PlayerOutlook, project_team, to_components
-from fantasy_basketball_mcp.ranking import Week, rank_pickups, shortlist
+from fantasy_basketball_mcp.ranking import Week, rank_pickups, shortlist, swap_in
 from fantasy_basketball_mcp.simulation import sample_weeks
 from fantasy_basketball_mcp.valuation import Baseline
 from history import (
@@ -114,67 +114,93 @@ def category_lead(mine: Box, theirs: Box, categories: Sequence[str]) -> float:
     return sum(outcome(mine, theirs, (c,)) for c in categories)
 
 
-def replay_pickups(season: int, matchup: int) -> list[Trial]:
+@dataclass(frozen=True)
+class Situation:
+    """One team part-way through, or at the start of, a past matchup."""
+
+    key: str  # the same for both teams, whose results are related
+    when: str
+    season: int
+    roster: list[PlayerOutlook]
+    pool: list[PlayerOutlook]  # everyone who could be added
+    candidates: tuple[PlayerOutlook, ...]  # the ones the app would try
+    hottest: list[PlayerOutlook]  # the same pool, best recent games first
+    week: Week
+    days: list[int]  # still to play
+    started: list[Box]  # my starters' games so far
+    rival_final: Box
+
+    def result(self, roster: Sequence[PlayerOutlook]) -> tuple[float, float]:
+        """Win (1, 0.5 or 0) and category lead, had this been the roster for the days left."""
+        total = add_up(self.started + really_scored(self.season, roster, self.days))
+        categories = league(self.season).categories
+        return outcome(total, self.rival_final, categories), category_lead(
+            total, self.rival_final, categories
+        )
+
+
+def situations(season: int, matchup: int) -> Iterator[Situation]:
+    """Both teams in every game of a matchup, at its start and with a few days left."""
     past, logs = league(season), players(season)
     all_days = past.matchup_days[matchup]
-    trials = []
     for when, days in (("full week", all_days), (f"{LATE_DAYS} days left", all_days[-LATE_DAYS:])):
         baseline = league_baseline(season, days[0])
         pool = available(season, days, baseline)
         candidates = shortlist(pool, days, baseline.total(dict.fromkeys(STAT_IDS, 0.0)))
-        hottest = max(pool, key=lambda p: recent_rating(season, p.player_id, days[0], baseline))
+        recent = {p.player_id: recent_rating(season, p.player_id, days[0], baseline) for p in pool}
+        hottest = sorted(pool, key=lambda p: recent[p.player_id], reverse=True)
         done = [d for d in all_days if d < days[0]]
         for game in (m for m in past.matchups if m["matchup"] == matchup):
             for me, them in (game["teams"], game["teams"][::-1]):
-                roster = rated_like_the_app(outlooks(season, me["team"], days, baseline), days)
                 rival = project_team(
                     outlooks(season, them["team"], days, baseline), past.slot_counts, days
                 ).with_pickups(len(days))
                 banked, theirs = (scored(season, side["team"], done) for side in (me, them))
-                week = Week(
-                    sample_weeks(rival, f"team-{them['team']}", theirs, PICKUP_SIMULATIONS),
-                    banked,
-                    days,
-                    past.slot_counts,
-                    past.categories,
-                    f"team-{me['team']}",
-                    PICKUP_SIMULATIONS,
+                yield Situation(
+                    key=f"{season}-{matchup}-{game['teams'][0]['team']}",
+                    when=when,
+                    season=season,
+                    roster=rated_like_the_app(outlooks(season, me["team"], days, baseline), days),
+                    pool=pool,
+                    candidates=candidates,
+                    hottest=hottest,
+                    week=Week(
+                        sample_weeks(rival, f"team-{them['team']}", theirs, PICKUP_SIMULATIONS),
+                        banked,
+                        days,
+                        past.slot_counts,
+                        past.categories,
+                        f"team-{me['team']}",
+                        PICKUP_SIMULATIONS,
+                    ),
+                    days=days,
+                    started=[
+                        logs[pid].games[d]
+                        for d in done
+                        for pid, slot in past.lineups[d].get(me["team"], [])
+                        if slot not in BENCH_SLOTS and pid in logs and d in logs[pid].games
+                    ],
+                    rival_final=them["final"],
                 )
-                started = [
-                    logs[pid].games[d]
-                    for d in done
-                    for pid, slot in past.lineups[d].get(me["team"], [])
-                    if slot not in BENCH_SLOTS and pid in logs and d in logs[pid].games
-                ]
 
-                def result(
-                    players_now: Sequence[PlayerOutlook],
-                    started: list[Box] = started,
-                    final: Box = them["final"],
-                    days: list[int] = days,
-                ) -> tuple[float, float]:
-                    total = add_up(started + really_scored(season, players_now, days))
-                    return outcome(total, final, past.categories), category_lead(
-                        total, final, past.categories
-                    )
 
-                stay = result(roster)
-
-                def gained(add: PlayerOutlook, drop: PlayerOutlook | None) -> tuple[float, float]:
-                    wins, cats = result([*(p for p in roster if p is not drop), add])  # noqa: B023
-                    return wins - stay[0], cats - stay[1]  # noqa: B023
-
-                ranked = rank_pickups(roster, candidates, week, len(roster))
-                weakest = min(roster, key=lambda p: p.value)
-                trials.append(
-                    Trial(
-                        f"{season}-{matchup}-{game['teams'][0]['team']}",
-                        when,
-                        ranked[0].simulated_gain if ranked else 0.0,
-                        gained(ranked[0].add, ranked[0].drop) if ranked else (0.0, 0.0),
-                        gained(hottest, weakest),
-                    )
-                )
+def replay_pickups(season: int, matchup: int) -> list[Trial]:
+    trials = []
+    for now in situations(season, matchup):
+        roster, stay = now.roster, now.result(now.roster)
+        ranked = rank_pickups(roster, now.candidates, now.week, len(roster))
+        weakest = min(roster, key=lambda p: p.value)
+        picked = now.result(swap_in(roster, ranked[0])) if ranked else stay
+        hot = now.result([*(p for p in roster if p is not weakest), now.hottest[0]])
+        trials.append(
+            Trial(
+                now.key,
+                now.when,
+                ranked[0].simulated_gain if ranked else 0.0,
+                (picked[0] - stay[0], picked[1] - stay[1]),
+                (hot[0] - stay[0], hot[1] - stay[1]),
+            )
+        )
     return trials
 
 

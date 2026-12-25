@@ -1,11 +1,15 @@
 """The backtest must not peek at games that had not been played yet."""
 
+from types import SimpleNamespace
+
 import pytest
 
 import history
+import plans
 import replay
 from conftest import stat_line
 from fantasy_basketball_mcp.projection import PlayerOutlook
+from fantasy_basketball_mcp.simulation import MatchupOdds
 from history import STAT_IDS, Player, add_up, known_rates, missed_in_a_row
 from pickups import rated_like_the_app
 from replay import BENCHED, margin_of_error, outcome, spreadsheet_forecasts, spreadsheet_total
@@ -81,3 +85,63 @@ def test_asking_for_a_season_that_is_not_downloaded_stops_early(monkeypatch):
     assert history.chosen_seasons("league", [2026]) == [2026]
     with pytest.raises(SystemExit, match="2019"):
         history.chosen_seasons("league", [2019])
+
+
+def outlook(pid, value):
+    return PlayerOutlook(pid, str(pid), frozenset({11}), {}, value, frozenset({5}))
+
+
+class Points:
+    """A week where the win chance is the roster's total value, in hundredths."""
+
+    def odds(self, roster):
+        return MatchupOdds(sum(p.value for p in roster) / 100, 0.0, 0.0, {}, {})
+
+
+def plan_for(free_agents, real_value):
+    """``real_value`` says what each player turned out to be worth."""
+    roster = [outlook(1, 20.0), outlook(2, 5.0), outlook(3, 4.0), outlook(4, 3.0)]
+    pool = [outlook(pid, value) for pid, value in free_agents]
+    now = SimpleNamespace(
+        key="k", when="full week", season=2026, roster=roster, candidates=pool, hottest=pool[::-1],
+        week=Points(), result=lambda players: (sum(real_value.get(p.player_id, 0) for p in players), 0.0),
+    )  # fmt: skip
+    return plans.try_plan(now)
+
+
+def test_a_plan_is_scored_after_every_move():
+    trial = plan_for([(10, 9.0), (11, 8.0)], {4: 1, 3: 2, 10: 5, 11: 9})
+    assert trial.promised == pytest.approx([0.06, 0.10])  # 9 for 3, then 8 for 4
+    assert [wins for wins, _ in trial.real] == [4, 11]
+    assert (trial.step(1)[0], trial.step(2)[0]) == (4, 7)
+    assert trial.promised_step(2) == pytest.approx(0.04)
+    assert trial.hottest[0] == 11  # the same two players, for the same two weakest
+
+
+def test_no_useful_pickup_means_no_plan():
+    trial = plan_for([(10, 1.0)], {})
+    assert (trial.moves, trial.total, trial.plan) == (0, 0.0, (0.0, 0.0))
+    assert not plans.planned_by_the_app(trial)
+
+
+def test_a_plan_never_drops_its_own_pickups():
+    trial = plan_for([(10 + i, 6.0 + i) for i in range(6)], {i: 100 for i in range(10, 16)})
+    assert trial.moves == 3  # the star is worth more than anyone available
+    assert trial.plan[0] == 300
+
+
+@pytest.mark.parametrize(("chance", "planned"), [(0.05, False), (0.5, True), (0.95, False)])
+def test_only_close_weeks_are_judged(chance, planned):
+    trial = plans.PlanTrial("k", "full week", 2026, chance, [0.03], [(1.0, 1.0)], (0.0, 0.0))
+    assert plans.planned_by_the_app(trial) == planned
+
+
+def test_the_report_separates_plans_that_only_add_up_together(capsys):
+    def trial(key, promised, won):
+        return plans.PlanTrial(
+            key, "full week", 2026, 0.5, promised, [(won, 0.0)] * len(promised), (0.0, 0.0)
+        )
+
+    plans.report([trial("a", [0.04, 0.07], 1.0), trial("b", [0.08], 0.0), trial("c", [0.02, 0.03], 0.0)])
+    question = next(line for line in capsys.readouterr().out.splitlines() if "THE QUESTION" in line)
+    assert question.split()[7:10] == ["1", "wins", "+100.0%"], question
