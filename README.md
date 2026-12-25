@@ -25,7 +25,7 @@ keychain, not in a config file.
 
 | Tool | What it answers |
 | --- | --- |
-| `project_matchup` | Win probability for this week or a future one, overall and per category, with a range and a confidence level. Starts from the live score, and says whether the week is close or lopsided. |
+| `project_matchup` | Win probability for this week or a future one, overall and per category, with a range and a confidence level. Starts from the live score, says whether the week is close or lopsided, and shows your chance if each doubtful player plays or sits. |
 | `suggest_pickups` | The best add/drop right now: a realistic gain in this week's win chance, who to drop, what that costs over the season, whether the player's role is growing, and how many adds you have left this week. Close weeks get one plan for all your adds; lopsided ones get a call to go all in, or to look ahead and stash players for next week. |
 | `compare_starters` | Who to start when there is one spot, and whether it matters: the win chance with each player, and a verdict from coin flip to clear. |
 | `evaluate_sitting` | Whether to bench someone and leave the spot empty, such as to protect a lead in turnovers. |
@@ -55,6 +55,14 @@ bench, and categories you already win easily. This server models the week instea
 4. **Say how sure it is.** Replay the week with each team's averages nudged by a typical error. The middle 80% of those
    answers is the range, and its width sets the confidence level. Confidence is about the number, not the team.
 
+**Who plays** can matter more than anything else, and the range in step 4 does not cover it. So for up to three injured
+or doubtful players on either team, `project_matchup` replays the matchup twice: once if he plays, once if he misses the
+rest of it. That includes players on injured reserve who are due back, whom the main forecast leaves out. If one of them
+could move your chance by 10 points or more, confidence drops a level. That cutoff is a judgment call.
+
+**News** from ESPN comes with pickups, trades, start/sit choices and doubtful players, up to 14 days old. It never
+changes the numbers; it is there for the LLM to read and weigh.
+
 **Pickups** try each promising free agent against your three weakest players and re-run this week's matchup. The gain
 shown is 40% of the simulated one, because that is about how much past pickups delivered.
 
@@ -62,7 +70,7 @@ shown is 40% of the simulated one, because that is about how much past pickups d
 with the earlier ones already made. Above 85%, it looks for players who help next week without costing more than 2
 points this week. Below 15%, it goes all in only if your adds can realistically lift you out of that range; otherwise it
 calls a punt week and looks ahead. It never punts in the playoffs, or in leagues where every category counts in the
-standings. These cutoffs are judgment calls, and the multi-move plans and stashes have not been tested on past seasons.
+standings. These cutoffs are judgment calls, and the stashes have not been tested on past seasons.
 
 **Trades** run the same model on every roster in the league, before and after the deal. A team over the roster limit
 drops its least valuable player, and an open spot goes to the best healthy free agent who is not on waivers. An injured
@@ -113,6 +121,19 @@ chosen using all eight seasons. Past injury reports were not available, so recen
 start of the week and +2.5 (±2.3) with three days left. Adding the hottest player instead changed it by +0.3 and -1.2.
 ± is the 95% margin, so only the late-week gain is clearly more than luck. These tests assume every claim
 succeeds, and leave out players who ended the season little owned, which may flatter them a little.
+
+**Several pickups together.** In 2,435 close weeks from 2019 to 2026, making the whole plan changed the win rate by +3.7
+points (±2.0) from the start of the week and +5.6 (±2.7) with three days left, against +1.6 and +2.5 for its first move
+alone. As many adds spent on the hottest players changed it by -1.5 and -4.7.
+
+| Plans by size | Weeks | Change in win rate |
+| --- | --- | --- |
+| One move is big enough to matter | 1,220 | +6.2 (±2.3) |
+| Only the moves together are | 777 | +4.2 (±2.8) |
+| Not even together | 438 | -0.3 (±2.9) |
+
+So a plan of small moves is recommended when its total passes the bar. Be careful with the middle row: those plans gained 9
+to 10 points a season in 2019 to 2022, but between -5 and +1.5 since, and totals just over the bar gained +2.6 (±5.8).
 
 **Do pickups matter at all?** In the same league, the pickups managers really made over five seasons raised their
 win rate from 40% to 50% in the weeks they made them, mostly through extra starts rather than clever picks. See
@@ -184,6 +205,23 @@ ESPN's API is unofficial and can change without notice. Built on [`espn-api`](ht
 
 Newest first. Forecast error is the average squared miss on past matchups; lower is better, and always saying 50%
 scores 0.25.
+
+### Unreleased
+
+Forecasts are unchanged.
+
+- **Who plays:** `project_matchup` shows your win chance if each doubtful player plays and if he sits, for both teams,
+  and is less confident when one of them could swing the week. The headline names anyone who could.
+- **News:** suggested pickups, drops, trades and starters come with ESPN's latest report on each player, and say who was
+  checked and had none.
+- **Pickups:** `suggest_pickups` takes players to `avoid`, such as one who just lost his role, and plans again without them.
+- **Fixed:** `get_player` left out the last 7, 15 and 30 days.
+- **Fixed:** the server's instructions were longer than Claude Code allows, so it dropped the last ones, including to
+  always give the range and confidence level.
+- **Testing:** eight new [evals](evals/README.md) on who plays and what the news says. They prompted the headline, `avoid`
+  and the shorter instructions above. One more covers small moves that add up.
+- **Tested:** plans of several pickups helped in past seasons, even when no single move was big enough. See
+  [How accurate is it?](#how-accurate-is-it).
 
 ### 0.4.0 (beta)
 

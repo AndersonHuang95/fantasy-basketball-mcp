@@ -22,7 +22,9 @@ from .config import SETUP_HINT
 from .constants import COUNTING_CATS, NON_STARTING_SLOTS, RATIO_CATS, WINDOW_SUFFIX, Position, StatWindow
 from .espn import LeagueCache, LeagueData
 from .espn_types import EspnPlayer, EspnTeam
-from .pickups import pickup_status
+from .instructions import INSTRUCTIONS
+from .news import MAX_STORY, attach_news, fetch_player
+from .pickups import pickup_status, recommended_players
 from .pickups import suggest_pickups as rank_suggestions
 from .scores import fetch_score
 from .season import MatchupPeriod
@@ -67,64 +69,7 @@ PuntArg = Annotated[
 
 mcp = FastMCP(
     "fantasy-basketball",
-    instructions=(
-        "Read-only access to an ESPN fantasy basketball league (head-to-head categories). Start with "
-        "get_league_overview to learn team ids.\n"
-        "- Be exactly as sure as the numbers. Before choosing between options, get the win chance with each one, and "
-        "let the gap set the tone of your first sentence: under 1 point is a coin flip, so say that either is fine "
-        "before any light preference; 1 to 3 is a lean; more is a firm pick with the gap stated. Per-game stats and "
-        "category edges explain a gap but never show that there is one. If no tool measured it, say so in the first "
-        "sentence and call your pick a guess; if no tool has the data, say you don't know. Never write anything you "
-        "would have to take back if asked 'by how much?'. If the user disagrees without new facts, keep a "
-        "measured answer and repeat the number. While games remain, say over 99% or under 1%, never 100%, 0% or a "
-        "lock.\n"
-        "- Weekly add limit: never assume one, and never reuse last week's. It changes with league settings and "
-        "with days that have no NBA games. Before saying how many pickups the user has, read moves "
-        "(limit_this_matchup, left_this_matchup) for that matchup from suggest_pickups or project_matchup. For "
-        "later weeks use add_limit_by_matchup. null means no limit. When limit_note says days off lowered it, "
-        "tell the user.\n"
-        "- Weekly outlook or 'will I win': project_matchup. Show category_table as a markdown table (Category | "
-        "You | Opponent | Your chance) with category_table_key under it, then the overall chance. End with "
-        "strategy.\n"
-        "- Which categories to focus on: those in_play, counted against needed_to_win; never one likely_lost.\n"
-        "- strategy says what kind of week it is. Commit to one recommendation and lead with it, instead of listing "
-        "options. push: name the plan's adds and drops, or say to hold if worth_making is false or there is no "
-        "plan. protect_and_stash: say the win is likely but not certain, then the best stash. swing: say it is a "
-        "long shot, give the plan, the easiest_path_to_win and the categories to ignore. punt: say plainly to "
-        "treat it as a punt week, then who to stash and their games_by_matchup. swing_or_punt: call "
-        "suggest_pickups to settle it. A stash or plan not marked worth it is optional; say so. "
-        "Punting a week is the user's call, so say what it gives up.\n"
-        "- Who to start or sit: compare_starters, before giving any opinion. Open with its verdict: coin_flip means "
-        "say either is fine, lean means say it is slight, clear means say so with the gap. "
-        "Benching someone with the spot left empty, such as to protect turnovers: evaluate_sitting. Name the "
-        "categories it helps and the ones it puts at risk, above all any lead it could cost.\n"
-        "- Who to pick up or drop: suggest_pickups, for this week or (matchup_period) a later one. Give "
-        "in_words, the drop, the cost if kept all season and any waiver date, and say so when standing pat "
-        "is fine. If moves.left_this_matchup is 0, lead with that and follow advice, which says whether the limit "
-        "is weekly or for the season. With adds to spare, point out back-to-backs in game_dates. "
-        "Players listed under interchangeable are equally good; never present one as better.\n"
-        "- Browsing available players: get_free_agents. Players under on_waivers cannot be added yet; always give "
-        "the clear date and say that a claim can fail.\n"
-        "- A specific trade: evaluate_trade, which models BOTH teams. Trade ideas: find_trades. Report both sides, "
-        "and do not judge a trade by adding up z-scores. A pitch must mention what the partner gives up.\n"
-        "- Describing a pickup or trade: use in_words. Say which categories it helps and hurts, each one's chance "
-        "of winning before and after (category_odds), the overall chance, and the rating out of 10. Write "
-        "numbers as chances (42% to 55%), not bare 'points'. For a trade, give the partner's in_words too, and "
-        "explain why with categories, not z-scores or z_total.\n"
-        "- Whether to punt a category: get_team_roster shows the ranks. Give the rank, what punting frees up, and "
-        "that it leaves 8 categories to win 5 from; the choice is the user's. Only evaluate_trade and find_trades "
-        "take punt.\n"
-        "- z_scores are per game and league-relative (0 = average rostered player, positive helps, TO already "
-        "flipped).\n"
-        "as_of says when the data was fetched from ESPN. The score includes games in progress, but not what is left "
-        "of them. When there is a score_note, pass it on and say when the score was fetched.\n"
-        "Results list their assumptions, mostly about injuries. ESPN's return dates are the earliest plausible "
-        "ones. If a comment says there is no timetable, or a date is marked as a guess, check current news (web "
-        "search if you have it) and call again with return_dates.\n"
-        "project_matchup returns a range and a confidence level with its win probability: always report all three. "
-        "Confidence is how firm the number is, not how likely the team is to win. Trade changes under 3 points are "
-        "too close to call. You cannot make roster moves; the user acts in ESPN."
-    ),
+    instructions=INSTRUCTIONS,
 )
 # FastMCP has no version argument and would report its own version instead.
 mcp._mcp_server.version = version("fantasy-basketball-mcp")
@@ -284,6 +229,10 @@ def get_team_roster(team_id: TeamIdArg = None, stat_window: WindowArg = "season"
 
     category_profile is what the team's best legal lineup should produce over the next
     seven days, accounting for games, injuries and bench limits, ranked against the league.
+
+    z_scores are per game and league-relative: 0 is an average rostered player, positive helps, TO is
+    already flipped. On whether to punt a category: give its rank, what punting frees up, and that it
+    leaves 8 categories to win 5 from. The choice is the user's. Only evaluate_trade and find_trades take punt.
     """
     data = _cache.get()
     team = _resolve_team(data, team_id)
@@ -343,13 +292,22 @@ def project_matchup(
     legal lineup daily, so injured players and games stuck on the bench do not count.
 
     category_table has one row per category: both teams' projected totals and your chance of
-    winning it, marked green, yellow or red as category_table_key explains. strategy says whether the
+    winning it, marked as category_table_key explains. Show it as a markdown table (Category | You |
+    Opponent | Your chance) with the key under it, and end with strategy. strategy says whether the
     week is close or lopsided and what to do; moves has this matchup's add limit and adds left.
+
+    in_words is the headline: the chance, its range, the confidence level, and any player it depends on.
+
+    availability lists the injured or doubtful players on either team who could swing the matchup, with
+    your win chance if each one plays and if he is out. Quote gap for the difference. player_news has the
+    latest report on them. One marked on_injured_reserve counts for nothing until his manager activates
+    him, so say that he could be back.
     """
     data = _cache.get()
-    return forecast_matchup(
+    result = forecast_matchup(
         data, _resolve_team(data, team_id), _matchup(matchup_period), stat_window, return_dates
     )
+    return attach_news(data, result, [p["name"] for p in result["availability"]["players"]])
 
 
 @_tool
@@ -402,8 +360,7 @@ def get_player(
     player_id = ids.get(name.strip().casefold())
     if player_id is None:
         raise ValueError(f"No NBA player named {name!r} found. Try the full name as ESPN spells it.")
-    found = league.player_info(playerId=player_id, include_news=True)
-    player = found[0] if isinstance(found, list) else found
+    player = fetch_player(data, player_id)
     if player is None:
         raise ValueError(f"ESPN has no player card for {name!r}.")
     report = (data.injuries or {}).get(player.playerId)
@@ -432,7 +389,7 @@ def get_player(
             {
                 "published": n.get("published"),
                 "headline": n.get("headline"),
-                "story": (n.get("story") or "")[:400],
+                "story": (n.get("story") or "")[:MAX_STORY],
             }
             for n in (player.news or [])[:5]
         ],
@@ -464,6 +421,13 @@ def get_recent_activity(
 def suggest_pickups(
     position: Annotated[Position | None, Field(description="Only players eligible at this position.")] = None,
     keep: Annotated[list[str] | None, Field(description="Full names of players never to drop.")] = None,
+    avoid: Annotated[
+        list[str] | None,
+        Field(
+            description="Full names of free agents to leave out, such as one whose news rules him out. The "
+            "gains and the plan are worked out again without them."
+        ),
+    ] = None,
     team_id: TeamIdArg = None,
     return_dates: ReturnDatesArg = None,
     limit: Annotated[int, Field(ge=1, le=8, description="Suggestions per list.")] = 4,
@@ -491,12 +455,22 @@ def suggest_pickups(
     strategy gives the overall recommendation: push, protect_and_stash, swing or punt. Its plan is the
     best set of moves for the adds left. In lopsided weeks, stashes are players to add now for the next
     matchup, with what each one changes in this one.
+
+    player_news has the latest report on every player named. The numbers do not include it, so check it
+    before recommending anyone. If it rules someone out, call again with that player in avoid.
+
+    When recommending a move, give in_words (which categories it helps and hurts with category_odds, the
+    overall chance, the rating out of 10), the drop, the cost if kept all season and any waiver date. Write
+    numbers as chances (42% to 55%), not bare points. Say so when standing pat is fine. If
+    moves.left_this_matchup is 0, lead with that and follow advice, which says whether the limit is weekly
+    or for the season. Players listed under interchangeable are equally good; never present one as better.
     """
     data = _cache.get()
     team = _resolve_team(data, team_id)
-    return rank_suggestions(
-        data, team, position, keep or [], return_dates, limit, None, _matchup(matchup_period)
+    result = rank_suggestions(
+        data, team, position, keep or [], return_dates, limit, None, _matchup(matchup_period), avoid or []
     )
+    return attach_news(data, result, recommended_players(result))
 
 
 @_tool
@@ -516,10 +490,12 @@ def compare_starters(
     """Who to start or sit: the chance of winning the matchup with each player in the one open spot.
 
     verdict says whether it matters: coin_flip, lean or clear. start_all means nobody has to sit. Use this
-    before recommending who to start, and to answer how much a start/sit choice changes the odds.
+    before recommending who to start, and to answer how much a start/sit choice changes the odds. Open with
+    the verdict: say either is fine for a coin_flip, that it is slight for a lean, and the gap for a clear one.
     """
     data = _cache.get()
-    return compare(data, _resolve_team(data, team_id), players, date, return_dates)
+    result = compare(data, _resolve_team(data, team_id), players, date, return_dates)
+    return attach_news(data, result, [option["start"] for option in result["options"]])
 
 
 @_tool
@@ -540,7 +516,8 @@ def evaluate_sitting(
     """Whether to bench someone and leave the spot empty, e.g. to protect a lead in turnovers or FG%.
 
     Lists what sitting each player does to the chance of winning the matchup and each category. To choose
-    between players for one spot, use compare_starters.
+    between players for one spot, use compare_starters. Name the categories it helps and the ones it puts at
+    risk, above all any lead it could cost.
     """
     data = _cache.get()
     return sitting(data, _resolve_team(data, team_id), players, date, return_dates)
@@ -562,12 +539,16 @@ def evaluate_trade(
 
     Reports the rest of the regular season and the playoffs separately, plus each team's strong and
     weak categories. Models starting slots, games, injuries, injured reserve, the player someone must
-    drop, and the free agent who fills an opened spot. Always report both sides.
+    drop, and the free agent who fills an opened spot. Always report both sides, with each one's in_words:
+    the categories it helps and hurts (category_odds), the overall chance and the rating out of 10. Write
+    numbers as chances (42% to 55%), not bare points, and explain why with categories, not z-scores or
+    z_total. Changes under 3 points are too close to call.
     """
     data = _cache.get()
     team = _resolve_team(data, team_id)
     result = analyze_trade(data, team, give, receive, stat_window, return_dates, punt or [])
-    return {"as_of": data.as_of(), **result}
+    names = [p["name"] for p in (*result["give"], *result["receive"])]
+    return attach_news(data, {"as_of": data.as_of(), **result}, names)
 
 
 @_tool
@@ -584,11 +565,13 @@ def find_trades(
     """Experimental: 1-for-1 and 2-for-2 trades expected to help BOTH teams, with facts for a pitch.
 
     Ranked by the smaller of the two gains. Expect small edges, and say so. The pitch should be honest
-    about what the partner gives up and answer likely_objection.
+    about what the partner gives up and answer likely_objection. Give both sides' in_words, and explain why
+    with categories, not z-scores.
     """
     data = _cache.get()
     if partner_team_id is not None:
         _resolve_team(data, partner_team_id)
     team = _resolve_team(data, team_id)
     result = search_trades(data, team, partner_team_id, untouchable or [], punt or [], return_dates, limit)
-    return {"as_of": data.as_of(), **result}
+    names = [name for deal in result["trades"] for name in (*deal["give"], *deal["receive"])]
+    return attach_news(data, {"as_of": data.as_of(), **result}, names)

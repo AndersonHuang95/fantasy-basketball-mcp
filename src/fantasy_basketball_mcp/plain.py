@@ -60,6 +60,26 @@ def in_words(
     }
 
 
+def chance_in_words(
+    chance: float, low: float, high: float, level: str, swings: Sequence[tuple[str, float, float]]
+) -> str:
+    """The win chance with everything that has to be said beside it.
+
+    ``swings`` are the players who could move it a lot: name, chance if he plays, chance if he does not.
+    """
+    said = f"{_odds(chance)} to win (range {_odds(low)} to {_odds(high)}, {level} confidence)."
+    for name, plays, out in swings:
+        said += (
+            f" It depends on whether {name} plays: {_odds(plays)} if he does, {_odds(out)} if he does not."
+        )
+    return said
+
+
+def _odds(chance: float) -> str:
+    """Never 0% or 100%: games remain."""
+    return "over 99%" if chance > 0.99 else "under 1%" if chance < 0.01 else _pct(chance)
+
+
 def _summary(better: Sequence[str], worse: Sequence[str], whose: str) -> str:
     parts = []
     if better:

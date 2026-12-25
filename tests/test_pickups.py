@@ -17,9 +17,9 @@ from fantasy_basketball_mcp.season import NBA_TIMEZONE
 from fantasy_basketball_mcp.waivers import Waiver
 
 
-def suggest(data, keep=(), position=None, dates=None, limit=3):
+def suggest(data, keep=(), position=None, dates=None, limit=3, avoid=()):
     data = data if data.waivers is not None else replace(data, waivers={})
-    return suggest_pickups(data, data.league.teams[0], position, keep, dates, limit, NOW)
+    return suggest_pickups(data, data.league.teams[0], position, keep, dates, limit, NOW, avoid=avoid)
 
 
 @pytest.fixture
@@ -70,6 +70,30 @@ def test_keeping_everyone_leaves_nothing_to_do(star_available):
     result = suggest(star_available, [f"Player 10{i}" for i in range(4)])
     assert result["free_agents"] == []
     assert "keep list" in result["advice"]
+
+
+def test_avoided_players_are_left_out_of_every_number(star_available):
+    """The plan is worked out again without them, not just edited."""
+    star_available.league.agents[1] = make_player(901, "Second Star", scale=1.6, slot="")
+    result = suggest(star_available, avoid=[" star agent "])
+    assert result["avoided"] == ["Star Agent"]
+    assert result["free_agents"][0]["add"]["name"] == "Second Star"
+    assert "Star Agent" not in {m["add"] for m in result["strategy"]["plan"]["moves"]}
+    star_available.league.agents.pop(0)
+    without = suggest(star_available)
+    assert result["strategy"]["plan"] == without["strategy"]["plan"]
+    assert "avoided" not in without
+
+
+def test_avoiding_a_waiver_player_removes_the_claim(star_available):
+    data = replace(star_available, waivers={900: Waiver(dt.datetime(2026, 12, 19, 3, tzinfo=NBA_TIMEZONE))})
+    assert suggest(data)["on_waivers"]
+    assert suggest(data, avoid=["Star Agent"])["on_waivers"] == []
+
+
+def test_a_misspelled_player_to_avoid_is_an_error(star_available):
+    with pytest.raises(ValueError, match="Not an available player: Star Agnet"):
+        suggest(star_available, avoid=["Star Agnet"])
 
 
 def test_season_ending_injury_is_the_first_drop(star_available):

@@ -15,6 +15,9 @@ An MCP server that reads an ESPN league, projects each team's week, and simulate
 | Why did a player's minutes change? | `roles.py` |
 | How is a trade judged, or found? | `trade_tools.py` |
 | When is an injured player back? Who has games left? | `outlook.py`, using ESPN's report from `injuries.py` |
+| What if a doubtful player sits? | `availability.py` |
+| What is the latest news on a player? | `news.py` |
+| What is the LLM told to do? | `instructions.py`, and the docstrings in `server.py` |
 | Who is on waivers, and until when? | `waivers.py` |
 | What is the score right now? | `scores.py` |
 | How many adds are left? | `moves.py` |
@@ -101,6 +104,13 @@ The other decision tools are variations:
   again with a correction.
 - Passing tests do not mean better predictions. The settings in `constants.py` were measured on past seasons and the
   result was scored on past matchups. Score any change with `backtest/replay.py --against`, `pickups.py` or `trades.py`.
+
+- The win-probability range covers how good the players are, not who plays. `availability` covers that.
+- News never changes a number. It is attached for the LLM to weigh, so a tool that recommends players should pass its
+  result through `news.attach_news`.
+- Claude Code cuts a server's instructions, and each tool's description, at 4,096 characters. Keep `instructions.py`
+  for rules that span tools; put advice about one tool in its docstring. A test checks both.
+- espn-api's `player_info` leaves out the last 7, 15 and 30 days. Use `news.fetch_player`.
 
 ## Tested and left out
 

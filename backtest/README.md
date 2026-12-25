@@ -12,12 +12,13 @@ uv run python backtest/download.py 2019 2020 2021 2022 2023 2024 2025 2026
 uv run python backtest/measure.py --seasons 2024 2025 2026
 uv run python backtest/replay.py
 uv run python backtest/pickups.py
+uv run python backtest/plans.py --save plans
 uv run python backtest/trades.py
 uv run python backtest/real_pickups.py --seasons 2022 2023 2024 2025 2026
 ```
 
-Every script uses all downloaded seasons unless you pass `--seasons`. The pickup and trade results in the main README use
-2024 to 2026.
+Every script uses all downloaded seasons unless you pass `--seasons`. The single-pickup and trade results in the main README
+use 2024 to 2026; whole plans use all eight.
 
 | Script | What it does |
 | --- | --- |
@@ -25,6 +26,7 @@ Every script uses all downloaded seasons unless you pass `--seasons`. The pickup
 | `measure.py` | Measures the settings in `constants.py`, next to the values the app uses. |
 | `replay.py` | Forecasts each past matchup with the app's real code, then compares with who won and with a spreadsheet. |
 | `pickups.py` | Makes the suggested add/drop in each past matchup and checks if it helped. |
+| `plans.py` | Makes the whole suggested plan, up to four pickups, and scores it after each move. Takes about eight minutes; `--load plans` shows saved results again. |
 | `trades.py` | Tries deals that were never made, then scores them with what the players really did. |
 | `real_pickups.py` | Takes away the pickups teams really made, then adds them back one at a time. |
 
@@ -73,7 +75,7 @@ both teams.
 - `backtest/data/` is gitignored because it holds your league's lineups and results. Team and owner names are not saved.
 - Past injury reports are not available, so a run of missed games stands in for them.
 - Only the 450 most-owned players are downloaded, judged at the end of the season. Players who faded are missing, so
-  `pickups.py` may flatter the results a little.
+  `pickups.py` and `plans.py` may flatter the results a little.
 - Each matchup is forecast twice (full week, and 3 days left), so the two results are related, not independent.
 - The settings were measured on 2024 to 2026, so `replay.py` also reports the other seasons separately. Keep measuring on
   those three only, or the others stop being a fair test. `PICKUP_SPREAD_PER_DAY` is the exception: it was chosen using

@@ -1,16 +1,17 @@
 """Use cases behind the weekly tools, and the helpers that pickups and trades share."""
 
 import datetime as dt
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
+from .availability import ReturnDates, activate, describe_doubts, find_doubts, with_dates
 from .confidence import describe_confidence
 from .constants import StatWindow
 from .espn import LeagueData
 from .espn_types import CategoryScores, EspnPlayer, EspnTeam
 from .outlook import OutlookBuilder, OutlookNote, parse_return_dates
-from .plain import TABLE_KEY, category_table
+from .plain import TABLE_KEY, category_table, chance_in_words
 from .projection import PlayerOutlook, TeamProjection, project_team
 from .scores import MatchupScore, fetch_score
 from .season import MatchupPeriod, ScoringPeriod, day_range, days_after, now_eastern
@@ -122,6 +123,7 @@ class TeamForecast:
     """One side of a matchup: what is banked, what is still to come, and how to report it."""
 
     team_id: int
+    roster: Sequence[EspnPlayer]
     players: tuple[PlayerOutlook, ...]
     so_far: Mapping[str, float]
     projection: TeamProjection
@@ -184,7 +186,7 @@ def _forecast_team(
     builder: OutlookBuilder,
 ) -> TeamForecast:
     players, notes = builder.build_all(team.roster)
-    projection = project_team(active_players(players), data.slot_counts, periods).with_pickups(len(periods))
+    projection = _project(data, players, periods)
     so_far, estimated = with_shot_volume(banked, _roster_rates(players))
     report = {
         "team_id": team.team_id,
@@ -199,7 +201,37 @@ def _forecast_team(
     guesses = [f"{n.name}'s status" for n in notes if n.is_guess and n.name in in_play]
     if estimated:
         guesses.append(f"{team.team_name}'s shot attempts so far")
-    return TeamForecast(team.team_id, players, so_far, projection, report, tuple(guesses))
+    return TeamForecast(team.team_id, team.roster, players, so_far, projection, report, tuple(guesses))
+
+
+def _project(
+    data: LeagueData, players: Sequence[PlayerOutlook], periods: Sequence[ScoringPeriod]
+) -> TeamProjection:
+    return project_team(active_players(players), data.slot_counts, periods).with_pickups(len(periods))
+
+
+def _win_chance(
+    data: LeagueData,
+    sides: MatchupSides,
+    builder: OutlookBuilder,
+    dates: ReturnDates,
+    activated: Collection[int],
+) -> float:
+    """The headline number again, with some players' return dates changed or taken off injured reserve."""
+    changed = with_dates(builder, dates)
+    samples = [
+        sample_weeks(
+            _project(
+                data,
+                activate(changed.build_all(side.roster)[0], activated, data.roster_spots),
+                sides.periods,
+            ),
+            f"team-{side.team_id}",
+            side.so_far,
+        )
+        for side in (sides.mine, sides.theirs)
+    ]
+    return matchup_odds(samples[0], samples[1], data.categories).win
 
 
 def forecast_matchup(
@@ -211,7 +243,8 @@ def forecast_matchup(
     now: dt.datetime | None = None,
 ) -> dict[str, Any]:
     require_category_league(data)
-    sides = forecast_sides(data, team, matchup_period, make_builder(data, window, return_dates, now=now))
+    builder = make_builder(data, window, return_dates, now=now)
+    sides = forecast_sides(data, team, matchup_period, builder)
     mine, theirs = sides.mine, sides.theirs
     odds = matchup_odds(
         sample_weeks(mine.projection, f"team-{mine.team_id}", mine.so_far),
@@ -228,8 +261,17 @@ def forecast_matchup(
     )
     # Two separate estimates, so keep the headline number inside its own range.
     low, high = min(low, odds.win), max(high, odds.win)
+
+    def win_chance(dates: ReturnDates, activated: Collection[int]) -> float:
+        return _win_chance(data, sides, builder, dates, activated)
+
+    doubts = find_doubts(builder, {"mine": mine.roster, "opponent": theirs.roster}, sides.periods, win_chance)
+    guesses = (*mine.guesses, *theirs.guesses, *(f"whether {d.name} plays" for d in doubts if d.is_big))
+    confidence = describe_confidence(low, high, guesses)
+    swings = [(d.name, d.if_plays, d.if_out) for d in doubts if d.is_big]
     return {
         "as_of": sides.as_of,
+        "in_words": chance_in_words(odds.win, low, high, confidence["level"], swings),
         "matchup_period": sides.matchup_period,
         "dates": {
             "start": str(data.calendar.date_of(sides.all_periods[0])),
@@ -238,7 +280,8 @@ def forecast_matchup(
         "days_remaining": len(sides.periods),
         "win_probability": round(odds.win, 3),
         "win_probability_range": [round(low, 3), round(high, 3)],
-        "confidence": describe_confidence(low, high, (*mine.guesses, *theirs.guesses)),
+        "confidence": confidence,
+        "availability": describe_doubts(doubts, win_chance),
         "tie_probability": round(odds.tie, 3),
         "expected_categories_won": round(odds.expected_categories, 1),
         "category_win_probability": {c: round(odds.category_win[c], 3) for c in data.categories},

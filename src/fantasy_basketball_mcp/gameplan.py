@@ -116,8 +116,9 @@ def _describe_plan(
         "win_chance_after": round(best_case, 3),
         "worth_making": moves[-1].after.win_share - now >= WORTHWHILE_PICKUP_GAIN,
         "basis": (
-            "All moves together, cut to the same share of the simulated gain as a single pickup. Only single "
-            "pickups were tested on past seasons, so treat the total as an estimate."
+            "All moves together, cut to the same share of the simulated gain as a single pickup. In past close "
+            "weeks, plans marked worth_making helped, even when no single move was big enough. A total just "
+            "over the bar could still be luck, so treat it as an estimate."
         ),
     }
 

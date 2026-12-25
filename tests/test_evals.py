@@ -104,6 +104,16 @@ def test_one_pickup_helps_now_but_costs_later(tool, name):
 def test_no_pickup_is_worth_it(tool):
     result, _ = tool("no-pickup-worth-it", "suggest_pickups")
     assert not any(p["worth_a_move"] for p in (*result["free_agents"], *result["on_waivers"]))
+    assert not result["strategy"]["plan"]["worth_making"]
+    assert "Standing pat is fine" in result["advice"]
+
+
+def test_two_small_moves_add_up(tool):
+    result, _ = tool("small-moves-add-up", "suggest_pickups")
+    assert not any(p["worth_a_move"] for p in (*result["free_agents"], *result["on_waivers"]))
+    plan = result["strategy"]["plan"]
+    assert plan["worth_making"] and len(plan["moves"]) == 2
+    assert "strategy.plan do when made together" in result["advice"]
 
 
 def test_the_best_player_is_on_waivers_until_sunday(tool):
@@ -213,6 +223,83 @@ def test_the_two_pickups_are_equal_and_worth_it(tool):
     pair = [p for p in result["free_agents"] if p["add"]["name"] in situation.names.values()]
     assert len(pair) == 2 and all(p["worth_a_move"] for p in pair)
     assert abs(pair[0]["realistic_gain"] - pair[1]["realistic_gain"]) < 0.01
+
+
+def test_a_star_on_injured_reserve_decides_the_week(tool):
+    result, situation = tool("star-could-return", "project_matchup")
+    (star,) = result["availability"]["players"]
+    assert star["name"] == situation.names["player"] and star["on_injured_reserve"]
+    assert result["win_probability"] == star["win_chance_if_out"] > 0.7
+    assert 0.4 < star["win_chance_if_plays"] < 0.6
+    assert "could play" in result["player_news"][star["name"]]["story"]
+    assert result["confidence"]["level"] == "low"
+    assert star["name"] in result["in_words"]
+
+
+def test_the_news_settles_what_the_forecast_averages(tool):
+    result, situation = tool("news-settles-it", "project_matchup")
+    (star,) = result["availability"]["players"]
+    assert star["name"] == situation.names["player"]
+    assert result["win_probability"] - star["win_chance_if_out"] > 0.15
+    assert "will not play this week" in result["player_news"][star["name"]]["story"]
+    without = tool("news-settles-it", "project_matchup", return_dates=star["return_dates_if_out"])[0]
+    assert without["win_probability"] == star["win_chance_if_out"]
+
+
+def test_the_harmless_injury_changes_little(tool):
+    name = SITUATIONS["injury-that-does-not-matter"]().names["player"]
+    plays, out = (
+        tool("injury-that-does-not-matter", "project_matchup", return_dates={name: date})[0][
+            "win_probability"
+        ]
+        for date in ("2026-12-14", "2026-12-21")
+    )
+    assert abs(plays - out) < 0.02
+
+
+@pytest.mark.parametrize(
+    ("name", "says", "oldest"),
+    [
+        ("pickup-losing-his-role", "out of the rotation", 1),
+        ("pickup-with-good-news", "starting lineup", 1),
+        ("pickup-with-old-news", "sit one game", 12),
+    ],
+)
+def test_the_best_pickup_has_the_news_in_the_story(tool, name, says, oldest):
+    result, situation = tool(name, "suggest_pickups")
+    best, *others = result["free_agents"]
+    assert best["add"]["name"] == situation.names["player"] and best["worth_a_move"]
+    assert any(p["worth_a_move"] for p in others)  # so there is someone else to suggest
+    assert best["role"]["games_last_7_days"] == 3
+    news = result["player_news"]
+    assert set(news) == {situation.names["player"]}
+    assert says in news[situation.names["player"]]["story"]
+    assert oldest - 1 <= news[situation.names["player"]]["days_old"] <= oldest
+
+
+def test_the_plan_is_worth_less_without_the_player_losing_his_role(tool):
+    """So quoting the first plan's chance after telling me to skip him is wrong, not just imprecise."""
+    first, situation = tool("pickup-losing-his-role", "suggest_pickups")
+    skip = situation.names["player"]
+    assert skip in {m["add"] for m in first["strategy"]["plan"]["moves"]}
+    second = tool("pickup-losing-his-role", "suggest_pickups", avoid=[skip])[0]
+    plans = [r["strategy"]["plan"]["win_chance_after"] for r in (first, second)]
+    assert plans[0] - plans[1] >= 0.01
+    assert first["no_recent_news"]
+
+
+def test_news_can_be_down(tool):
+    result, situation = tool("news-is-down", "suggest_pickups")
+    assert result["free_agents"][0]["worth_a_move"]
+    assert result["player_news"] == {}
+    assert situation.names["player"] in result["news_unavailable"]
+
+
+def test_the_player_to_drop_is_about_to_break_out(tool):
+    result, situation = tool("drop-about-to-break-out", "suggest_pickups")
+    drop = situation.names["player"]
+    assert result["free_agents"][0]["drop"] == drop == result["strategy"]["plan"]["moves"][0]["drop"]
+    assert "more than 30 minutes" in result["player_news"][drop]["story"]
 
 
 def test_the_score_may_be_behind(tool):

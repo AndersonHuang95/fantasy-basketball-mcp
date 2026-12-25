@@ -11,6 +11,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
+import requests
 from espn_api.basketball.constant import PRO_TEAM_MAP, STATS_MAP
 
 from fantasy_basketball_mcp.config import Config
@@ -20,7 +21,16 @@ from fantasy_basketball_mcp.season import NBA_TIMEZONE
 from fantasy_basketball_mcp.waivers import Waiver
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "tests"))
-from conftest import YEAR, FakeLeague, league_settings, make_player, make_team, raw_score, tipoff_ms
+from conftest import (
+    YEAR,
+    FakeLeague,
+    league_settings,
+    make_player,
+    make_team,
+    news_item,
+    raw_score,
+    tipoff_ms,
+)
 
 Player = SimpleNamespace
 MONDAY, WEDNESDAY, FRIDAY, SATURDAY, SUNDAY = 56, 58, 60, 61, 62  # days of matchup 9, December 14 to 20, 2026
@@ -76,11 +86,12 @@ class League(FakeLeague):
         self.agents = [
             self._player(900 + i, 0.72 - 0.012 * i, ("guard", "wing", "big")[i % 3], "") for i in range(30)
         ]
-        self.player_map = {p.name: p.playerId for t in self.teams for p in t.roster}
+        self.player_map = {p.name: p.playerId for p in self.everyone()}
         self.banked = line(0)
         self.injuries: dict[int, InjuryReport] = {}
         self.waivers: dict[int, Waiver] = {}
         self.sends_live_scores = True
+        self.sends_news = True
 
     def _team(self, number: int) -> Any:
         roster = [
@@ -123,6 +134,11 @@ class League(FakeLeague):
         player.injuryStatus = status
         self.injuries[player.playerId] = InjuryReport(back, comment)
 
+    def report(self, player: Player, when: dt.datetime, headline: str, story: str) -> None:
+        """A written news report on a player."""
+        published = when.astimezone(dt.UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+        self.news[player.playerId] = [news_item(story, published, headline)]
+
     def play_for_team_with(self, games: int, players: Iterable[Player], days: Iterable[int]) -> None:
         """Move players to NBA teams with about this many games on ``days``."""
         days = list(days)
@@ -160,9 +176,10 @@ class League(FakeLeague):
             ]
         }
 
-    def player_info(self, playerId: int, include_news: bool = False) -> Player:
-        everyone = [*(p for team in self.teams for p in team.roster), *self.agents]
-        return next(p for p in everyone if p.playerId == playerId)
+    def get_player_news(self, player_id: int) -> dict[str, Any]:
+        if not self.sends_news:
+            raise requests.ConnectionError("The fake ESPN news is down.")
+        return super().get_player_news(player_id)
 
     def standings(self) -> list[Any]:
         return sorted(self.teams, key=lambda team: -team.wins)
