@@ -25,6 +25,7 @@ def test_newest_written_report_is_attached_with_its_age(data):
             "headline": "Quiet night", "story": "His role is shrinking.",
         }
     }  # fmt: skip
+    assert result["no_recent_news"] == ["Player 101"]  # checked, and nothing to report
     assert "news_unavailable" not in result
 
 
@@ -32,6 +33,7 @@ def test_old_news_is_left_out_and_long_stories_are_cut(data):
     data.league.news = {100: [news_item("Old", "2026-11-01T00:00:00Z")], 101: [news_item("y" * 2000)]}
     news = attach(data, "Player 100", "Player 101")["player_news"]
     assert set(news) == {"Player 101"}
+    assert attach(data, "Player 100")["no_recent_news"] == ["Player 100"]
     assert len(news["Player 101"]["story"]) == MAX_STORY
 
 
@@ -50,6 +52,7 @@ def test_a_failed_news_call_never_breaks_the_advice(data):
     data.league.espn_request.get_player_news = feed
     result = attach(data, "Player 100", "Player 101")
     assert result["news_unavailable"] == ["Player 100"]
+    assert "no_recent_news" not in result  # not reached is not the same as nothing to report
     assert set(result["player_news"]) == {"Player 101"}
 
 

@@ -14,6 +14,7 @@ from conftest import YEAR, make_player, news_item, stat_line
 from fantasy_basketball_mcp import espn, server
 from fantasy_basketball_mcp.config import Config
 from fantasy_basketball_mcp.espn import LeagueCache, LeagueError, fetch_league
+from fantasy_basketball_mcp.instructions import MAX_CHARS
 
 
 @pytest.fixture
@@ -89,6 +90,14 @@ async def test_every_result_says_how_old_its_data_is(tool, arguments, scored):
     as_of = (await call(tool, **arguments))["as_of"]
     assert set(as_of) == ({"league", "score"} if scored else {"league"})
     assert all(dt.datetime.fromisoformat(t).tzinfo for t in as_of.values())
+
+
+@pytest.mark.anyio
+async def test_nothing_the_llm_is_told_gets_cut_off():
+    """Claude Code drops whatever is past the limit, and does not warn the server."""
+    assert len(server.mcp.instructions) <= MAX_CHARS
+    for tool in await server.mcp.list_tools():
+        assert len(tool.description) <= MAX_CHARS, tool.name
 
 
 @pytest.mark.anyio

@@ -11,7 +11,7 @@ from .constants import StatWindow
 from .espn import LeagueData
 from .espn_types import CategoryScores, EspnPlayer, EspnTeam
 from .outlook import OutlookBuilder, OutlookNote, parse_return_dates
-from .plain import TABLE_KEY, category_table
+from .plain import TABLE_KEY, category_table, chance_in_words
 from .projection import PlayerOutlook, TeamProjection, project_team
 from .scores import MatchupScore, fetch_score
 from .season import MatchupPeriod, ScoringPeriod, day_range, days_after, now_eastern
@@ -267,8 +267,11 @@ def forecast_matchup(
 
     doubts = find_doubts(builder, {"mine": mine.roster, "opponent": theirs.roster}, sides.periods, win_chance)
     guesses = (*mine.guesses, *theirs.guesses, *(f"whether {d.name} plays" for d in doubts if d.is_big))
+    confidence = describe_confidence(low, high, guesses)
+    swings = [(d.name, d.if_plays, d.if_out) for d in doubts if d.is_big]
     return {
         "as_of": sides.as_of,
+        "in_words": chance_in_words(odds.win, low, high, confidence["level"], swings),
         "matchup_period": sides.matchup_period,
         "dates": {
             "start": str(data.calendar.date_of(sides.all_periods[0])),
@@ -277,7 +280,7 @@ def forecast_matchup(
         "days_remaining": len(sides.periods),
         "win_probability": round(odds.win, 3),
         "win_probability_range": [round(low, 3), round(high, 3)],
-        "confidence": describe_confidence(low, high, guesses),
+        "confidence": confidence,
         "availability": describe_doubts(doubts, win_chance),
         "tie_probability": round(odds.tie, 3),
         "expected_categories_won": round(odds.expected_categories, 1),

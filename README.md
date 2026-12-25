@@ -198,10 +198,15 @@ scores 0.25.
 Forecasts are unchanged.
 
 - **Who plays:** `project_matchup` shows your win chance if each doubtful player plays and if he sits, for both teams,
-  and is less confident when one of them could swing the week.
-- **News:** suggested pickups, drops, trades and starters come with ESPN's latest report on each player.
+  and is less confident when one of them could swing the week. The headline names anyone who could.
+- **News:** suggested pickups, drops, trades and starters come with ESPN's latest report on each player, and say who was
+  checked and had none.
+- **Pickups:** `suggest_pickups` takes players to `avoid`, such as one who just lost his role, and plans again without them.
 - **Fixed:** `get_player` left out the last 7, 15 and 30 days.
-- **Testing:** eight new [evals](evals/README.md) on who plays and what the news says. They have not been run yet.
+- **Fixed:** the server's instructions were longer than Claude Code allows, so it dropped the last ones, including to
+  always give the range and confidence level.
+- **Testing:** eight new [evals](evals/README.md) on who plays and what the news says. They prompted the headline, `avoid`
+  and the shorter instructions above.
 
 ### 0.4.0 (beta)
 

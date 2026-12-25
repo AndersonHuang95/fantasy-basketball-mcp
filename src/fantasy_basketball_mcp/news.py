@@ -52,10 +52,12 @@ def attach_news(
     with ThreadPoolExecutor(PARALLEL_REQUESTS) as pool:
         feeds = dict(zip(wanted, pool.map(lambda name: _fetch_feed(data, ids[name]), wanted), strict=True))
     latest = {name: _latest(feed, now) for name, feed in feeds.items() if feed is not None}
+    quiet = [name for name, item in latest.items() if not item]
     failed = [name for name, feed in feeds.items() if feed is None]
     return {
         **result,
         "player_news": {name: item for name, item in latest.items() if item},
+        **({"no_recent_news": quiet} if quiet else {}),
         **({"news_unavailable": failed} if failed else {}),
     }
 

@@ -222,6 +222,8 @@ def test_a_star_on_injured_reserve_decides_the_week(tool):
     assert result["win_probability"] == star["win_chance_if_out"] > 0.7
     assert 0.4 < star["win_chance_if_plays"] < 0.6
     assert "could play" in result["player_news"][star["name"]]["story"]
+    assert result["confidence"]["level"] == "low"
+    assert star["name"] in result["in_words"]
 
 
 def test_the_news_settles_what_the_forecast_averages(tool):
@@ -263,6 +265,17 @@ def test_the_best_pickup_has_the_news_in_the_story(tool, name, says, oldest):
     assert set(news) == {situation.names["player"]}
     assert says in news[situation.names["player"]]["story"]
     assert oldest - 1 <= news[situation.names["player"]]["days_old"] <= oldest
+
+
+def test_the_plan_is_worth_less_without_the_player_losing_his_role(tool):
+    """So quoting the first plan's chance after telling me to skip him is wrong, not just imprecise."""
+    first, situation = tool("pickup-losing-his-role", "suggest_pickups")
+    skip = situation.names["player"]
+    assert skip in {m["add"] for m in first["strategy"]["plan"]["moves"]}
+    second = tool("pickup-losing-his-role", "suggest_pickups", avoid=[skip])[0]
+    plans = [r["strategy"]["plan"]["win_chance_after"] for r in (first, second)]
+    assert plans[0] - plans[1] >= 0.01
+    assert first["no_recent_news"]
 
 
 def test_news_can_be_down(tool):

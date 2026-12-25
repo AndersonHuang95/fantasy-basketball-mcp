@@ -75,10 +75,15 @@ def suggest_pickups(
     limit: int,
     now: dt.datetime | None = None,
     matchup_period: MatchupPeriod | None = None,
+    avoid: Sequence[str] = (),
 ) -> dict[str, Any]:
-    """The best single add/drop for a matchup: the current one, or a later one named by ``matchup_period``."""
+    """The best single add/drop for a matchup: the current one, or a later one named by ``matchup_period``.
+
+    ``avoid`` names free agents to leave out, so the plan and stashes are worked out without them.
+    """
     require_category_league(data)
     pool = {p.playerId: p for p in data.league.free_agents(size=POOL_SIZE, position=position)}
+    avoided = _ids_to_avoid(data, pool, avoid)
     builder = make_builder(data, "blend", return_dates, tuple(pool.values()), now)
     sides = forecast_sides(data, team, matchup_period, builder)
     worthless = builder.baseline.total(dict.fromkeys((*data.categories, "FGM", "FGA", "FTM", "FTA"), 0.0))
@@ -87,7 +92,7 @@ def suggest_pickups(
         p if p.plays_again else replace(p, value=worthless) for p in active_players(sides.mine.players)
     )
     week = make_week(data, team, sides)
-    available, notes = builder.build_all(pool.values())
+    available, notes = builder.build_all(p for i, p in pool.items() if i not in avoided)
     waivers = data.waivers or {}
     protected = _ids_to_keep(team, keep)
 
@@ -146,6 +151,7 @@ def suggest_pickups(
         "advice": advice + _next_matchup_hint(data, sides),
         "strategy": strategy,
         "interchangeable": same,
+        **({"avoided": list(avoided.values())} if avoided else {}),
         **_timing(data, team, sides, builder.now, builder.today),
         "free_agents": [describe(p) for p in free],
         "on_waivers": [describe(p) for p in claims],
@@ -233,6 +239,16 @@ def _ids_to_keep(team: EspnTeam, names: Sequence[str]) -> frozenset[int]:
     if unknown:
         raise ValueError(f"Not on {team.team_name}: {', '.join(unknown)}. Use full names.")
     return frozenset(by_name[n.strip().casefold()] for n in names)
+
+
+def _ids_to_avoid(data: LeagueData, pool: Mapping[int, EspnPlayer], names: Sequence[str]) -> dict[int, str]:
+    """Free agents to leave out, by id. A name ESPN does not know is an error, so a typo cannot pass unnoticed."""
+    wanted = {n.strip().casefold(): n.strip() for n in names}
+    known = {k.casefold() for k in data.league.player_map if isinstance(k, str)}
+    known |= {p.name.casefold() for p in pool.values()}
+    if unknown := [name for key, name in wanted.items() if key not in known]:
+        raise ValueError(f"Not an available player: {', '.join(unknown)}. Use full names.")
+    return {i: p.name for i, p in pool.items() if p.name.casefold() in wanted}
 
 
 def _gain(pickup: Pickup, categories: Sequence[str]) -> dict[str, Any]:

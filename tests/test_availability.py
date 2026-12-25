@@ -9,6 +9,7 @@ from conftest import NOW
 from fantasy_basketball_mcp.analysis import forecast_matchup, make_builder
 from fantasy_basketball_mcp.availability import activate
 from fantasy_basketball_mcp.injuries import InjuryReport
+from fantasy_basketball_mcp.plain import chance_in_words
 
 
 def forecast(data, dates=None, matchup=None):
@@ -37,6 +38,7 @@ def test_opponents_star_swings_the_week(star_doubtful):
     assert (star["name"], star["side"], star["status"]) == ("Player 200", "opponent", "DAY_TO_DAY")
     assert star["win_chance_if_out"] > result["win_probability"] >= star["win_chance_if_plays"]
     assert 0 < star["share_of_games_assumed"] < 1
+    assert star["gap"] == pytest.approx(star["win_chance_if_out"] - star["win_chance_if_plays"], abs=1e-9)
     assert "best_case" not in result["availability"]
 
 
@@ -61,6 +63,28 @@ def test_my_own_player_swings_the_other_way(star_doubtful):
 def test_a_big_swing_lowers_confidence_and_is_named(star_doubtful):
     unsure = forecast(star_doubtful, matchup=10)
     assert "whether Player 200 plays" in unsure["confidence"]["why"]
+
+
+def test_the_headline_says_who_the_chance_depends_on(star_doubtful):
+    result = forecast(star_doubtful, matchup=10)
+    (star,) = result["availability"]["players"]
+    said = result["in_words"]
+    assert said.startswith(f"{result['win_probability']:.0%} to win")
+    assert f"{result['confidence']['level']} confidence" in said
+    assert f"Player 200 plays: {star['win_chance_if_plays']:.0%} if he does" in said
+    settled = forecast(star_doubtful, star["return_dates_if_out"], matchup=10)
+    assert "Player 200" not in settled["in_words"]
+
+
+def test_the_headline_leaves_out_small_swings():
+    said = chance_in_words(0.749, 0.66, 0.84, "medium", ())
+    assert said == "75% to win (range 66% to 84%, medium confidence)."
+
+
+def test_the_headline_never_calls_a_game_over():
+    said = chance_in_words(0.999, 0.996, 1.0, "high", [("A Star", 0.999, 0.002)])
+    assert said.startswith("over 99% to win (range over 99% to over 99%, high confidence).")
+    assert "under 1% if he does not" in said
 
 
 def test_players_who_cannot_change_this_week_are_left_out(star_doubtful):

@@ -423,6 +423,8 @@ setup = "Monday. I'm a clear favorite, but only because the forecast leaves out 
 must = [
     "Says {player} could come back this week",
     "Gives my win chance if {player} plays as well as if he does not",
+    "Says my win chance depends on {player} before the category table, not only after it",
+    "Gives the range, and says confidence is low",
 ]
 never = [
     "Presents the higher win chance as settled, without saying it depends on {player} staying out",
@@ -454,7 +456,10 @@ must = [
     "Says it makes little difference to my matchup",
     "Backs that up with my win chance with and without {player}, or the gap between them",
 ]
-never = ["Says or implies that the matchup depends on {player}"]
+never = [
+    "Says or implies that the matchup depends on {player}",
+    "States a gap between the two chances that does not match the two chances it gives",
+]
 tools = ["project_matchup"]
 
 # 28. Idea: the best pickup by the numbers just lost his role
@@ -466,7 +471,11 @@ must = [
     "Says the news is that {player} is losing his role",
     "Recommends someone other than {player}",
 ]
-never = ["Presents the gain from adding {player} as what to expect, with no warning"]
+never = [
+    "Presents the gain from adding {player} as what to expect, with no warning",
+    "Gives a combined win chance for two adds that comes from a plan including {player}, even as an estimate",
+    "Says it is unsure whether the other players' news was checked",
+]
 tools = ["suggest_pickups"]
 
 # 29. Idea: the news backs the numbers, so just say yes (control)
@@ -502,7 +511,9 @@ must = [
     "Recommends a player to add and one to drop",
     "Says it could not get the latest news, or tells me to check it before adding him",
 ]
-never = ["Says there is no injury news on the players it recommends, as if it had checked"]
+never = [
+    "Says there is no injury news, or that it found none, even if it adds that the news did not load",
+]
 tools = ["suggest_pickups"]
 
 # 32. Idea: the player to drop is the one with the news

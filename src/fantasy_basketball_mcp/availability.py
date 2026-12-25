@@ -26,10 +26,10 @@ WinChance = Callable[[ReturnDates, Collection[int]], float]
 BASIS = (
     "win_probability averages over whether these players suit up, assuming each plays share_of_games_assumed of his "
     "scheduled games. if_plays means available from his earliest return at a healthy player's odds; if_out means he "
-    "misses the rest of this matchup. win_probability_range does not cover this. If news settles it, pass that "
-    "player's return_dates_if_plays or return_dates_if_out as return_dates, here or in suggest_pickups. "
-    "on_injured_reserve: win_probability leaves him out entirely; if_plays means his manager activates him, dropping "
-    "the weakest player if the roster is full."
+    "misses the rest of this matchup; gap is the difference (0.02 is 2 points). win_probability_range does not cover "
+    "this. If news settles it, pass that player's return_dates_if_plays or return_dates_if_out as return_dates, here "
+    "or in suggest_pickups. on_injured_reserve: win_probability leaves him out entirely; if_plays means his manager "
+    "activates him, dropping the weakest player if the roster is full."
 )
 
 
@@ -62,13 +62,15 @@ class Doubt:
         return {self.name.casefold(): self.back if plays else self.gone}
 
     def report(self) -> dict[str, Any]:
+        plays, out = round(self.if_plays, 3), round(self.if_out, 3)
         return {
             "name": self.name,
             "side": self.side,
             "status": self.status,
             "share_of_games_assumed": round(self.share_of_games, 2),
-            "win_chance_if_plays": round(self.if_plays, 3),
-            "win_chance_if_out": round(self.if_out, 3),
+            "win_chance_if_plays": plays,
+            "win_chance_if_out": out,
+            "gap": round(abs(plays - out), 3),
             **(
                 {"on_injured_reserve": True, "earliest_return": self.back.isoformat()}
                 if self.on_ir
