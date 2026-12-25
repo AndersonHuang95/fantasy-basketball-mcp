@@ -1,17 +1,70 @@
 # Fantasy Basketball MCP
 
-A **read-only** [Model Context Protocol](https://modelcontextprotocol.io) server for ESPN fantasy basketball. It lets
-Claude, or any MCP host that runs local servers, answer *"will I win this week?"* and *"should I take this trade?"*
-from your real league instead of pasted screenshots.
+**Know your odds. Make the moves that matter. Skip the ones that don't.**
 
-**Beta.** Works with head-to-head category leagues; points leagues get the lookup tools only. Trade evaluation is
-experimental.
+Turn Claude into a co-manager for your ESPN fantasy basketball league. It plays out your real matchup thousands of times,
+tells you what each move does to your chance of winning, and says so when the best move is no move. We
+[tested it on eight past seasons](#how-accurate-is-it) and publish the results, including the weak ones.
+
+Free, open source and read-only: it never changes your team.
 
 <!-- mcp-name: io.github.AndersonHuang95/fantasy-basketball-mcp -->
 
+## Three things to ask it
+
+### 1. "Plan out my pickups for this week."
+
+> Follow this schedule. It raises your win chance from **51% to 58%**.
+>
+> | When | Add | Drop | If he's taken |
+> | --- | --- | --- | --- |
+> | Mon, Dec 29 | Moussa Diabate | Spencer Jones | Jalen Smith |
+> | Mon, Dec 29 | Bobby Portis | Kris Murray | |
+> | Tue, Dec 30 | Jordan Walsh | Dru Smith | |
+> | Fri, Jan 2 | Al Horford | Jordan Walsh | Jake LaRavia |
+>
+> It helps most in rebounds (47% to 82%), points (32% to 48%) and blocks (44% to 59%), and costs you a little in steals,
+> FT% and turnovers. Only the first two moves are for today; check with me before the others.
+
+**Why it matters:** in 1,550 close weeks from one league's past seasons, schedules like this raised the win rate by about 8
+points. Making every move on the first day raised it by about 4.
+
+### 2. "Anything I should know today?"
+
+> **Nothing to do today.** You have an 86% chance to win this week (range 79% to 94%). None of your players has a game left
+> today, and no pickup would help enough to matter.
+
+**Why it matters:** it checks both rosters, your lineup and the wire, so you don't have to. From the second day on, it also
+says what changed overnight: who got hurt, who is back, and how far your chance moved.
+
+### 3. "How's my matchup looking this week?"
+
+> You have a **79% chance to win** (range 68% to 88%, medium confidence), but watch Nikola Jokic, who is on your opponent's
+> injured reserve. He has missed 15 straight games. If he is back for all four this week, you drop to **63%**.
+
+**Why it matters:** one injury can matter more than everything else. You see how much rides on it, not just one
+confident number. Jokic did come back, that Friday.
+
+These are real numbers from one ESPN league, put into short answers. The first and third replay finished weeks of the
+2025-26 season, using only what was known on the Monday morning. The second is from December 25, 2026.
+
+It can also settle start/sit calls, compare trades for both sides and find players to stash for later weeks.
+
+## Why this one
+
+- **Every move is measured in win chance,** not player rankings, using your league's categories, lineup slots and add limit.
+- **It is tested, and doesn't oversell.** If the simulation says a pickup adds 10 points to your win chance, it tells you 4,
+  because past pickups delivered only about 40% of what was simulated.
+- **It will tell you to do nothing.** Small gains are called small, and close calls are called coin flips.
+- **Your login stays yours.** It runs on your computer, ESPN cookies go only to ESPN, and Claude never sees them.
+
+**It may not be for you** if you want moves made for you overnight, or play on Yahoo. Forecasts, pickups and trades need a
+head-to-head category league; points leagues get the lookup tools only. This is a beta, and trade advice is experimental.
+
 ## Quick start
 
-Requires [uv](https://docs.astral.sh/uv/).
+Requires [uv](https://docs.astral.sh/uv/) and Claude Desktop, or any other
+[Model Context Protocol](https://modelcontextprotocol.io) host that runs local servers.
 
 ```bash
 uvx fantasy-basketball-mcp setup
@@ -224,26 +277,26 @@ ESPN's API is unofficial and can change without notice. Built on [`espn-api`](ht
 Newest first. Forecast error is the average squared miss on past matchups; lower is better, and always saying 50%
 scores 0.25.
 
-### Unreleased
+### 0.5.0 (beta)
 
-Forecasts are unchanged.
+Forecasts are unchanged. This release turns them into a routine: a brief each day, a plan for each week, and a clear view of
+who could swing it.
 
-- **Planning a week:** the new `plan_week` gives a schedule of pickups by day, with a deadline and a backup for each. On past
-  weeks, spreading adds over the week beat making them all on day one. See [How accurate is it?](#how-accurate-is-it).
-- **Who plays:** `project_matchup` shows your win chance if each doubtful player plays and if he sits, for both teams,
-  and is less confident when one of them could swing the week. The headline names anyone who could.
-- **News:** suggested pickups, drops, trades and starters come with ESPN's latest report on each player, and say who was
-  checked and had none.
-- **Pickups:** `suggest_pickups` takes players to `avoid`, such as one who just lost his role, and plans again without them.
-- **Morning brief:** the new `morning_brief` says what changed since yesterday and what to do today. It also spots a player
+- **Plan your week:** the new `plan_week` gives a schedule of pickups by day, with a deadline for each and a backup where
+  there is one. On past weeks, spreading adds out beat making them all on day one. See
+  [How accurate is it?](#how-accurate-is-it).
+- **Start your day:** the new `morning_brief` says what changed since yesterday and what to do today. It also spots a player
   with a game on your bench. To compare days, it saves a small file on your computer.
+- **See who decides it:** `project_matchup` shows your win chance if each doubtful player plays and if he sits, for both
+  teams, and is less confident when one of them could swing the week. The headline names anyone who could.
+- **News with advice:** suggested pickups, drops, trades and starters come with ESPN's latest report on each player, and say
+  who was checked and had none.
+- **Pickups:** `suggest_pickups` takes players to `avoid`, such as one who just lost his role, and plans again without them.
+  Plans of several small moves are now backed by a test on past seasons.
 - **Fixed:** `get_player` left out the last 7, 15 and 30 days.
 - **Fixed:** the server's instructions were longer than Claude Code allows, so it dropped the last ones, including to
   always give the range and confidence level.
-- **Testing:** eight new [evals](evals/README.md) on who plays and what the news says. They prompted the headline, `avoid`
-  and the shorter instructions above. Others cover small moves that add up, the morning brief and planning a week.
-- **Tested:** plans of several pickups helped in past seasons, even when no single move was big enough. See
-  [How accurate is it?](#how-accurate-is-it).
+- **Testing:** 16 new [evals](evals/README.md) check Claude's answers on who plays, the news, the brief and weekly plans.
 
 ### 0.4.0 (beta)
 

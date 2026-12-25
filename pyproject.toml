@@ -1,7 +1,7 @@
 [project]
 name = "fantasy-basketball-mcp"
 version = "0.4.0"
-description = "Read-only MCP server that lets an LLM analyze your ESPN fantasy basketball league: matchup win probability, two-sided trades, waiver pickups."
+description = "Turn Claude into a co-manager for your ESPN fantasy basketball league: win odds, a weekly pickup plan and a morning brief. Read-only."
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
