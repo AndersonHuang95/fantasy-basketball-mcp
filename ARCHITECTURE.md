@@ -15,6 +15,8 @@ An MCP server that reads an ESPN league, projects each team's week, and simulate
 | Why did a player's minutes change? | `roles.py` |
 | How is a trade judged, or found? | `trade_tools.py` |
 | When is an injured player back? Who has games left? | `outlook.py`, using ESPN's report from `injuries.py` |
+| What changed since yesterday? | `brief.py`, which remembers days in `brief_store.py` |
+| Is today's lineup right as set in ESPN? | `lineup_check.py` |
 | What if a doubtful player sits? | `availability.py` |
 | What is the latest news on a player? | `news.py` |
 | What is the LLM told to do? | `instructions.py`, and the docstrings in `server.py` |
@@ -106,6 +108,9 @@ The other decision tools are variations:
   result was scored on past matchups. Score any change with `backtest/replay.py --against`, `pickups.py` or `trades.py`.
 
 - The win-probability range covers how good the players are, not who plays. `availability` covers that.
+- `morning_brief` is the only tool that writes anything: one file on the user's computer. So it is the only one not marked
+  read-only, and hosts may ask before running it. Evals and tests must never use the real one.
+- The headline win chance assumes the best lineup every day, not the one set in ESPN. Never add a lineup gain to it.
 - News never changes a number. It is attached for the LLM to weigh, so a tool that recommends players should pass its
   result through `news.attach_news`.
 - Claude Code cuts a server's instructions, and each tool's description, at 4,096 characters. Keep `instructions.py`

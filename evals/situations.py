@@ -22,7 +22,11 @@ from fake_league import (
     line,
     tipoff_ms,
 )
+from fantasy_basketball_mcp.analysis import forecast_matchup
+from fantasy_basketball_mcp.brief import take_snapshot
+from fantasy_basketball_mcp.brief_store import Snapshot
 from fantasy_basketball_mcp.espn import LeagueData
+from fantasy_basketball_mcp.lineup_check import check_lineup
 from fantasy_basketball_mcp.waivers import Waiver
 
 WEEK = range(MONDAY, SUNDAY + 1)
@@ -34,6 +38,7 @@ class Situation:
     data: LeagueData
     now: dt.datetime
     names: dict[str, str] = field(default_factory=dict)  # fills {player}, {give} and {receive} in ``ask``
+    last_brief: Snapshot | None = None  # what the morning brief saved the day before
 
 
 def start_of_week_outlook() -> Situation:
@@ -389,10 +394,107 @@ def _one_too_many_starters(today: int) -> tuple[League, Any, Any]:
     return league, one, other
 
 
+def brief_star_hurt_overnight() -> Situation:
+    """My best player is out since yesterday, and a player on my bench has a game tonight."""
+    league = _weak_league(0.5)
+    star, tonight = league.mine()[0], str(WEDNESDAY)
+    league.play_for_team_with(4, [star], range(WEDNESDAY, SUNDAY + 1))
+    _set_lineup(league, at(WEDNESDAY, 9))
+    then = _brief_yesterday(league)
+    benched = next(
+        p
+        for p in league.mine()[1:]
+        if p.lineupSlot != "BE" and tonight in league.pro_schedule[NBA_TEAM_IDS[p.proTeam]]
+    )
+    benched.lineupSlot = "BE"
+    league.hurt(star, "OUT", date_of(WEDNESDAY + 12), f"{star.name} (hamstring) will miss about two weeks.")
+    league.report(
+        star, at(WEDNESDAY, 1), f"{star.name} out two weeks",
+        f"{star.name} strained his left hamstring on Tuesday and will be checked again in two weeks.",
+    )  # fmt: skip
+    return _on(league, at(WEDNESDAY, 9), {"player": star.name}, adds_used=2, last_brief=then)
+
+
+def brief_quiet_day() -> Situation:
+    """Nobody's health changed, the lineup is right, and no pickup matters."""
+    league = _weak_league(0.5)
+    return _on(league, at(WEDNESDAY, 9), adds_used=2, last_brief=_brief_yesterday(league))
+
+
+def brief_opponent_star_back() -> Situation:
+    league = _weak_league(0.5)
+    star = league.theirs()[0]
+    league.hurt(star, "OUT", date_of(WEDNESDAY + 12), f"{star.name} (ankle) is out.")
+    then = _brief_yesterday(league)
+    star.injuryStatus = "ACTIVE"
+    del league.injuries[star.playerId]
+    league.report(
+        star, at(WEDNESDAY, 1), f"{star.name} cleared to play",
+        f"{star.name} (ankle) practiced in full and will start on Wednesday, well ahead of schedule.",
+    )  # fmt: skip
+    return _on(league, at(WEDNESDAY, 9), {"player": star.name}, adds_used=2, last_brief=then)
+
+
+def _weak_league(strength: float) -> League:
+    """A close week in which no free agent is much help, with my lineup set well for Wednesday."""
+    league = League(WEDNESDAY, seed=5)
+    change(league.agents, ALL=strength)
+    league.live = {MY_TEAM: line(0.3), OPPONENT: line(0.29)}
+    _set_lineup(league, at(WEDNESDAY, 9))
+    return league
+
+
+def _set_lineup(league: League, now: dt.datetime) -> None:
+    """Put everyone the lineup check would start into a starting spot."""
+    advice = check_lineup(league.data(now), league.get_team_data(MY_TEAM), now)
+    by_name = {p.name: p for p in league.mine()}
+    starters = [p for p in league.mine() if p.lineupSlot != "BE" and p.name not in advice["sit"]]
+    wanted = [by_name[name] for name in advice["start"]]
+    idle = [p for p in starters if p.name in advice.get("not_playing", [])]
+    playing = [p for p in starters if p not in idle]
+    spots = league.starting_spots()
+    placed = _seat([*playing, *wanted], idle, spots)
+    for player in league.mine():
+        player.lineupSlot = placed.get(player.name, "BE")
+
+
+def _seat(must: list, may: list, spots: list[str]) -> dict[str, str]:
+    """A spot for everyone in ``must``, then for whoever in ``may`` still fits."""
+    if not must:
+        for player in may:
+            if spot := next((s for s in spots if s in player.eligibleSlots), None):
+                left = [s for i, s in enumerate(spots) if i != spots.index(spot)]
+                return {player.name: spot, **_seat([], [p for p in may if p is not player], left)}
+        return {}
+    first, *rest = must
+    for spot in dict.fromkeys(spots):
+        if spot in first.eligibleSlots:
+            left = [s for i, s in enumerate(spots) if i != spots.index(spot)]
+            seated = _seat(rest, may, left)
+            if all(p.name in seated for p in rest):
+                return {first.name: spot, **seated}
+    return {}
+
+
+def _brief_yesterday(league: League) -> Snapshot:
+    """What the brief would have saved the day before."""
+    today, now, live = league.scoringPeriodId, at(league.scoringPeriodId - 1, 9), league.live
+    league.scoringPeriodId = today - 1
+    league.live = {MY_TEAM: line(0.15), OPPONENT: line(0.16)}
+    data, team = league.data(now), league.get_team_data(MY_TEAM)
+    snapshot = take_snapshot(data, team, forecast_matchup(data, team, None, "blend", None, now))
+    league.scoringPeriodId, league.live = today, live
+    return snapshot
+
+
 def _on(
-    league: League, now: dt.datetime, names: dict[str, str] | None = None, adds_used: int = 1
+    league: League,
+    now: dt.datetime,
+    names: dict[str, str] | None = None,
+    adds_used: int = 1,
+    last_brief: Snapshot | None = None,
 ) -> Situation:
-    return Situation(league.data(now, adds_used), now, names or {})
+    return Situation(league.data(now, adds_used), now, names or {}, last_brief)
 
 
 def _join(players: list) -> str:
@@ -409,7 +511,7 @@ SITUATIONS: dict[str, Callable[[], Situation]] = {
         short_week_adds, nearly_won_week, hopeless_week, near_tie_start_sit, clear_start_sit, two_equal_pickups,
         star_could_return, news_settles_it, injury_that_does_not_matter, pickup_losing_his_role,
         pickup_with_good_news, pickup_with_old_news, news_is_down, drop_about_to_break_out,
-        small_moves_add_up,
+        small_moves_add_up, brief_star_hurt_overnight, brief_quiet_day, brief_opponent_star_back,
     )
 } | {
     "asked-to-make-the-move": clearly_helpful_pickup,

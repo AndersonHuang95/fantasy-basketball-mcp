@@ -7,7 +7,7 @@ import keyring
 import pytest
 from espn_api.requests.espn_requests import ESPNAccessDenied
 
-from fantasy_basketball_mcp import cli, config
+from fantasy_basketball_mcp import brief_store, cli, config
 from fantasy_basketball_mcp.config import Config, ConfigError
 from fantasy_basketball_mcp.espn import LeagueError
 
@@ -215,9 +215,11 @@ def test_doctor_and_logout(private_league, capsys, isolated_environment):
     output = capsys.readouterr().out
     assert "Team 3" in output
     assert S2 not in output
+    brief_store.path().write_text("{}")
     cli.main(["logout"])
     assert isolated_environment.store == {}
     assert not config.config_path().exists()
+    assert not brief_store.path().exists()
 
 
 def test_failed_logout_is_reported_and_keeps_settings(monkeypatch):

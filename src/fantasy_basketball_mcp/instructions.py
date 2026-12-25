@@ -43,7 +43,7 @@ INSTRUCTIONS = (
     "suggest_pickups to settle it. A stash or plan not marked worth it is optional; say so.\n"
     "- Categories to focus on: those in_play, counted against needed_to_win; never one likely_lost.\n"
     "- Start or sit: compare_starters before giving any opinion. Pickups and drops: suggest_pickups. A trade: "
-    "evaluate_trade. Trade ideas: find_trades.\n"
+    "evaluate_trade. Trade ideas: find_trades. What changed or what to do today: morning_brief.\n"
     "- Trades: argue only from win chances and categories, for both teams. Never cite a z-score, even as support.\n"
     "- Punting a category: give its rank, what punting frees up, and that it leaves 8 categories to win 5 from. Give "
     "your view, then say the choice is the user's. Until they choose, say 'if you punt', not what to do now. Only "

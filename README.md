@@ -27,6 +27,7 @@ keychain, not in a config file.
 | --- | --- |
 | `project_matchup` | Win probability for this week or a future one, overall and per category, with a range and a confidence level. Starts from the live score, says whether the week is close or lopsided, and shows your chance if each doubtful player plays or sits. |
 | `suggest_pickups` | The best add/drop right now: a realistic gain in this week's win chance, who to drop, what that costs over the season, whether the player's role is growing, and how many adds you have left this week. Close weeks get one plan for all your adds; lopsided ones get a call to go all in, or to look ahead and stash players for next week. |
+| `morning_brief` | What changed since yesterday, and what to do today: how your win chance moved, who is newly hurt or back on both teams, anyone with a game on your bench, and a pickup if one is worth it. Often that is "nothing to do". |
 | `compare_starters` | Who to start when there is one spot, and whether it matters: the win chance with each player, and a verdict from coin flip to clear. |
 | `evaluate_sitting` | Whether to bench someone and leave the spot empty, such as to protect a lead in turnovers. |
 | `evaluate_trade` | **Experimental.** How a trade changes **both** teams' chances, in the regular season and the playoffs, and what it does to each team's strengths. |
@@ -62,6 +63,11 @@ could move your chance by 10 points or more, confidence drops a level. That cuto
 
 **News** from ESPN comes with pickups, trades, start/sit choices and doubtful players, up to 14 days old. It never
 changes the numbers; it is there for the LLM to read and weigh.
+
+**The morning brief** remembers your win chance and both rosters' health, and compares them with the last brief from an
+earlier day. It also checks the lineup you set in ESPN. Filling an open spot is always suggested unless it hurts; swapping
+two players who both play is suggested only when it is worth at least 1 point. The server cannot message you by itself:
+ask for the brief, or have your LLM app run "give me my morning brief" on a schedule. Your computer has to be awake then.
 
 **Pickups** try each promising free agent against your three weakest players and re-run this week's matchup. The gain
 shown is 40% of the simulated one, because that is about how much past pickups delivered.
@@ -182,6 +188,8 @@ time; run `setup` again if access is denied.
 ## Privacy
 
 - No ESPN write endpoints are called. It cannot add, drop, trade or set lineups.
+- `morning_brief` saves a small file, `briefs.json`, next to your settings on your computer. It holds two days of win chances,
+  rosters and injury statuses, and no login. `logout` deletes it.
 - Cookies are sent only to ESPN. They are never tool arguments or results, so the LLM never sees them.
 - Team names are shared with your LLM host; other managers' real names are not.
 
@@ -215,11 +223,13 @@ Forecasts are unchanged.
 - **News:** suggested pickups, drops, trades and starters come with ESPN's latest report on each player, and say who was
   checked and had none.
 - **Pickups:** `suggest_pickups` takes players to `avoid`, such as one who just lost his role, and plans again without them.
+- **Morning brief:** the new `morning_brief` says what changed since yesterday and what to do today. It also spots a player
+  with a game on your bench. To compare days, it saves a small file on your computer.
 - **Fixed:** `get_player` left out the last 7, 15 and 30 days.
 - **Fixed:** the server's instructions were longer than Claude Code allows, so it dropped the last ones, including to
   always give the range and confidence level.
 - **Testing:** eight new [evals](evals/README.md) on who plays and what the news says. They prompted the headline, `avoid`
-  and the shorter instructions above. One more covers small moves that add up.
+  and the shorter instructions above. Others cover small moves that add up and the morning brief.
 - **Tested:** plans of several pickups helped in past seasons, even when no single move was big enough. See
   [How accurate is it?](#how-accurate-is-it).
 
