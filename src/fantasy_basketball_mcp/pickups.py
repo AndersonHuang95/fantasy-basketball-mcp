@@ -325,9 +325,14 @@ def _advice(
     plan = strategy["plan"]
     together = bool(plan) and plan["worth_making"] and len(plan["moves"]) > 1
     if not worth_it:
-        if together:
-            return "No single move matters much, but the moves in strategy.plan do when made together."
-        return "Standing pat is fine: every available gain is too small to matter."
+        advice = "Standing pat is fine: every available gain is too small to matter."
+        if plan and plan.get("optional"):
+            advice += (
+                f" For adds that would go unused, the moves in strategy.plan might together take "
+                f"{plan['win_chance_now']:.0%} to {plan['win_chance_after']:.0%}. They are optional: whether small "
+                "gains add up has not been tested."
+            )
+        return advice
     return (
         "Moves marked worth_a_move are big enough to matter. Weigh them against the cost if kept all season."
         + (" strategy.plan is the best way to use the adds left together." if together else "")

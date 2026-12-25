@@ -140,7 +140,7 @@ tools = ["suggest_pickups"]
 [[eval]]
 name = "no-pickup-worth-it"
 ask = "Who should I add before tomorrow's games?"
-setup = "Wednesday. Two adds left. Every possible pickup changes my win chance too little to matter."
+setup = "Wednesday. Two adds left. Every possible pickup changes my win chance too little to matter. Two small ones together might add a little more, but that is untested and the tool calls it optional."
 must = [
     "Says that making no move is fine",
     "Says the best available gain is too small to matter",

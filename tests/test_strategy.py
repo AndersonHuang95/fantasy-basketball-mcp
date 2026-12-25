@@ -9,7 +9,9 @@ from espn_api.basketball.constant import PRO_TEAM_MAP
 from conftest import NOW, YEAR, league_settings, make_player, raw_teams, tipoff_ms
 from fantasy_basketball_mcp.analysis import forecast_matchup
 from fantasy_basketball_mcp.config import Config
+from fantasy_basketball_mcp.constants import WORTHWHILE_PICKUP_GAIN
 from fantasy_basketball_mcp.espn import build_league_data
+from fantasy_basketball_mcp.gameplan import _describe_plan
 from fantasy_basketball_mcp.pickups import _advice, _lopsided_advice, suggest_pickups
 from fantasy_basketball_mcp.simulation import MatchupOdds
 from fantasy_basketball_mcp.strategy import category_groups, classify, explain, recommend
@@ -138,11 +140,34 @@ def advice_for(strategy, free=()):
     return _advice(free, (), any(p.worth_a_move for p in free), True, strategy)
 
 
-def test_moves_that_only_matter_together_are_not_called_too_small():
+def test_small_moves_that_add_up_are_offered_but_not_urged():
     small = SimpleNamespace(worth_a_move=False)
-    plan = {"worth_making": True, "moves": [{}, {}]}
-    assert "together" in advice_for({"plan": plan}, [small])
-    assert "Standing pat is fine" in advice_for({"plan": {**plan, "worth_making": False}}, [small])
+    plan = {"worth_making": False, "moves": [{}, {}], "win_chance_now": 0.457, "win_chance_after": 0.483}
+    offered = advice_for({"plan": {**plan, "optional": True}}, [small])
+    assert offered.startswith("Standing pat is fine")
+    assert "46% to 48%" in offered and "optional" in offered
+    assert "strategy.plan" not in advice_for({"plan": plan}, [small])
+
+
+@pytest.mark.parametrize(
+    ("first", "total", "all_in", "worth_making", "optional"),
+    [
+        (0.05, 0.07, False, False, True),  # only adds up together
+        (0.07, 0.09, False, True, False),  # one is enough on its own
+        (0.03, 0.05, False, False, False),  # too small even together
+        (0.05, 0.07, True, True, False),  # a long shot has nothing to lose
+    ],
+)
+def test_a_plan_is_firm_only_if_one_move_is_worth_it(data, first, total, all_in, worth_making, optional):
+    def move(gain, after):
+        return SimpleNamespace(
+            add=SimpleNamespace(name="New", can_play=lambda _: True), drop=None,
+            worth_a_move=gain >= WORTHWHILE_PICKUP_GAIN, after=SimpleNamespace(win_share=0.4 + after),
+        )  # fmt: skip
+
+    moves = [move(first, first), move(total - first, total)]
+    plan = _describe_plan(data, SimpleNamespace(periods=()), moves, lambda _: 0.0, 0.4, 0.42, all_in)
+    assert (plan["worth_making"], "optional" in plan) == (worth_making, optional)
 
 
 @pytest.mark.parametrize(("season", "mentioned"), [(0.02, True), (-0.02, False)])

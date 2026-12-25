@@ -81,12 +81,16 @@ def game_plan(
         if lopsided and adds and not each_category
         else []
     )
+    strategy = describe(
+        now, data.categories, may_punt=punt_allowed, each_category=each_category, best_case=best_case
+    )
+    all_in = strategy["recommendation"] == "swing"  # a long shot has nothing to lose by trying
     return {
-        **describe(
-            now, data.categories, may_punt=punt_allowed, each_category=each_category, best_case=best_case
-        ),
+        **strategy,
         "plan": (
-            _describe_plan(data, sides, moves, season_change, now.win_share, best_case) if moves else None
+            _describe_plan(data, sides, moves, season_change, now.win_share, best_case, all_in)
+            if moves
+            else None
         ),
         "stashes": stashes,
     }
@@ -99,7 +103,11 @@ def _describe_plan(
     season_change: SeasonChange,
     now: float,
     best_case: float,
+    all_in: bool,
 ) -> dict[str, Any]:
+    """Only single pickups were tested, so moves that are each too small do not make a firm plan together."""
+    adds_up = moves[-1].after.win_share - now >= WORTHWHILE_PICKUP_GAIN
+    all_small = not all_in and not moves[0].worth_a_move  # the first move is the best single one
     return {
         "moves": [
             {
@@ -114,7 +122,8 @@ def _describe_plan(
         ],
         "win_chance_now": round(now, 3),
         "win_chance_after": round(best_case, 3),
-        "worth_making": moves[-1].after.win_share - now >= WORTHWHILE_PICKUP_GAIN,
+        "worth_making": adds_up and not all_small,
+        **({"optional": True} if adds_up and all_small else {}),
         "basis": (
             "All moves together, cut to the same share of the simulated gain as a single pickup. Only single "
             "pickups were tested on past seasons, so treat the total as an estimate."

@@ -67,7 +67,8 @@ changes the numbers; it is there for the LLM to read and weigh.
 shown is 40% of the simulated one, because that is about how much past pickups delivered.
 
 **Strategy** depends on the win chance. Between 15% and 85%, the adds you have left are planned together, each chosen
-with the earlier ones already made. Above 85%, it looks for players who help next week without costing more than 2
+with the earlier ones already made. If every one of them is too small to matter alone, the plan is only offered as
+optional. Above 85%, it looks for players who help next week without costing more than 2
 points this week. Below 15%, it goes all in only if your adds can realistically lift you out of that range; otherwise it
 calls a punt week and looks ahead. It never punts in the playoffs, or in leagues where every category counts in the
 standings. These cutoffs are judgment calls, and the multi-move plans and stashes have not been tested on past seasons.
@@ -202,6 +203,7 @@ Forecasts are unchanged.
 - **News:** suggested pickups, drops, trades and starters come with ESPN's latest report on each player, and say who was
   checked and had none.
 - **Pickups:** `suggest_pickups` takes players to `avoid`, such as one who just lost his role, and plans again without them.
+  A plan made only of moves too small to matter alone is now optional, not recommended.
 - **Fixed:** `get_player` left out the last 7, 15 and 30 days.
 - **Fixed:** the server's instructions were longer than Claude Code allows, so it dropped the last ones, including to
   always give the range and confidence level.
