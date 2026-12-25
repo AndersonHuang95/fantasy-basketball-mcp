@@ -166,6 +166,16 @@ def suggest_pickups(
     }
 
 
+def recommended_players(result: Mapping[str, Any]) -> list[str]:
+    """Everyone ``suggest_pickups`` says to add or drop, most prominent first."""
+    strategy = result["strategy"]
+    listed = [(p["add"]["name"], p["drop"]) for key in ("free_agents", "on_waivers") for p in result[key]]
+    planned = [(m["add"], m["drop"]) for m in (strategy["plan"] or {"moves": []})["moves"]]
+    stashed = [(s["add"], s["drop"]) for s in strategy["stashes"]]
+    pairs = (*planned, *stashed, *listed)
+    return list(dict.fromkeys(name for pair in pairs for name in pair if name))
+
+
 def _next_matchup_hint(data: LeagueData, sides: MatchupSides) -> str:
     """On the last day of the current matchup, there is little left to gain in it."""
     current = data.league.currentMatchupPeriod

@@ -6,7 +6,7 @@ from types import SimpleNamespace as NS
 
 import keyring
 import pytest
-from espn_api.basketball.constant import STATS_MAP
+from espn_api.basketball.constant import POSITION_MAP, PRO_TEAM_MAP, STATS_MAP
 from keyring.backend import KeyringBackend
 
 from fantasy_basketball_mcp import analysis
@@ -60,6 +60,45 @@ def raw_score(cats):
     return {"scoreByStat": {ids[c]: {"score": v, "result": "TIE"} for c, v in cats.items()} if cats else None}
 
 
+# ESPN's prefix for each stat window, and whether a player card has it without being asked.
+CARD_WINDOWS = {
+    "total": ("00", True), "projected": ("10", True),
+    "last_7": ("01", False), "last_15": ("02", False), "last_30": ("03", False),
+}  # fmt: skip
+
+
+def raw_card(player, asked_for=()):
+    """A player card as ESPN sends it. Recent windows are left out unless ``asked_for`` by id."""
+    ids = {name: stat_id for stat_id, name in STATS_MAP.items()}
+
+    def by_id(stats):
+        return {ids[k]: v for k, v in (stats or {}).items() if k in ids}
+
+    splits = []
+    for window, (prefix, always) in CARD_WINDOWS.items():
+        split = player.stats.get(f"{YEAR}_{window}")
+        if split and (always or f"{prefix}{YEAR}" in asked_for):
+            splits.append({
+                "id": f"{prefix}{YEAR}", "seasonId": YEAR, "scoringPeriodId": 0,
+                "averageStats": by_id(split["avg"]), "stats": by_id(split.get("total")) or {"0": 1},
+            })  # fmt: skip
+    slots = {name: number for number, name in POSITION_MAP.items() if isinstance(number, int)}
+    teams = {code: number for number, code in PRO_TEAM_MAP.items()}
+    return {
+        "id": player.playerId, "lineupSlotId": slots.get(player.lineupSlot), "acquisitionType": [],
+        "positionalRanking": 0, "expectedReturnDate": None,
+        "player": {
+            "id": player.playerId, "fullName": player.name, "defaultPositionId": 3,
+            "eligibleSlots": [slots[s] for s in player.eligibleSlots], "proTeamId": teams[player.proTeam],
+            "injuryStatus": player.injuryStatus, "stats": splits,
+        },
+    }  # fmt: skip
+
+
+def news_item(story, published="2026-12-18T05:00:00Z", headline="Headline", kind="Rotowire"):
+    return {"type": kind, "published": published, "headline": headline, "story": story}
+
+
 class FakeLeague:
     """Four teams; everyone plays for BOS, which plays every other day. Some NBA team plays every day."""
 
@@ -80,13 +119,28 @@ class FakeLeague:
             for t in range(1, 5)
         ]
         self.agents = [make_player(900 + i, f"Agent {i}", scale=0.5 - 0.05 * i, slot="") for i in range(6)]
-        self.player_map = {p.name: p.playerId for t in self.teams for p in t.roster}
+        self.player_map = {p.name: p.playerId for p in self.everyone()}
+        self.news = {}  # player id -> ESPN's news feed
         self.banked = {
             "PTS": 100, "REB": 40, "AST": 25, "STL": 8, "BLK": 5, "3PM": 12, "TO": 14,
             "FGM": 38, "FGA": 80, "FTM": 18, "FTA": 22, "FG%": 0.475, "FT%": 0.818,
         }  # fmt: skip
         self.live = {}  # team id -> score, where it differs from ``banked``
-        self.espn_request = NS(league_get=self.league_get)
+        self.espn_request = NS(
+            league_get=self.league_get,
+            get_player_card=self.get_player_card,
+            get_player_news=self.get_player_news,
+        )
+
+    def everyone(self):
+        return [*(p for t in self.teams for p in t.roster), *self.agents]
+
+    def get_player_card(self, player_ids, max_scoring_period, additional_filters=None):
+        asked_for = additional_filters or ()
+        return {"players": [raw_card(p, asked_for) for p in self.everyone() if p.playerId in player_ids]}
+
+    def get_player_news(self, player_id):
+        return {"news": {"feed": self.news.get(player_id, [])}}
 
     def get_team_data(self, team_id):
         return next((t for t in self.teams if t.team_id == team_id), None)
@@ -116,9 +170,6 @@ class FakeLeague:
 
     def free_agents(self, size=50, position=None):
         return self.agents[:size]
-
-    def player_info(self, playerId, include_news=False):
-        return next(p for t in self.teams for p in t.roster if p.playerId == playerId)
 
     def recent_activity(self, size=25):
         return [NS(date=tipoff_ms(59), actions=[(self.teams[0], "DROPPED", "Player 1", "")])]

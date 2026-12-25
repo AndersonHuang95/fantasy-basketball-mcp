@@ -10,6 +10,7 @@ import requests
 from espn_api.requests.espn_requests import ESPNAccessDenied, ESPNInvalidLeague
 from mcp.shared.memory import create_connected_server_and_client_session as connect
 
+from conftest import YEAR, make_player, news_item, stat_line
 from fantasy_basketball_mcp import espn, server
 from fantasy_basketball_mcp.config import Config
 from fantasy_basketball_mcp.espn import LeagueCache, LeagueError, fetch_league
@@ -88,6 +89,38 @@ async def test_every_result_says_how_old_its_data_is(tool, arguments, scored):
     as_of = (await call(tool, **arguments))["as_of"]
     assert set(as_of) == ({"league", "score"} if scored else {"league"})
     assert all(dt.datetime.fromisoformat(t).tzinfo for t in as_of.values())
+
+
+@pytest.mark.anyio
+async def test_get_player_shows_recent_form(league):
+    league.teams[0].roster[0].stats[f"{YEAR}_last_15"] = {"avg": stat_line(1.5), "total": {"GP": 6}}
+    windows = (await call("get_player", name="Player 100"))["windows"]
+    assert windows["last_15"]["per_game"]["MIN"] == 45
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("tool", "arguments", "expected"),
+    [
+        ("suggest_pickups", {}, {"Star Agent"}),
+        ("compare_starters", {"players": ["Player 102", "Player 103"]}, {"Player 102", "Player 103"}),
+        ("evaluate_trade", {"give": ["Player 103"], "receive": ["Player 200"]}, {"Player 103", "Player 200"}),
+        ("project_matchup", {"matchup_period": 10}, {"Player 200"}),
+    ],
+)
+async def test_recommended_players_come_with_news(league, tool, arguments, expected):
+    league.agents[0] = make_player(900, "Star Agent", scale=2.0, slot="")
+    league.player_map["Star Agent"] = 900
+    league.teams[1].roster[0].injuryStatus = "DAY_TO_DAY"
+    # Four starting spots for one position make a start/sit choice real.
+    for player in league.teams[0].roster[:1]:
+        player.eligibleSlots = ["PG"]
+    for player in league.teams[0].roster[1:]:
+        player.eligibleSlots = ["F"] if tool == "compare_starters" else player.eligibleSlots
+    league.news = {p.playerId: [news_item(f"About {p.name}")] for p in league.everyone()}
+    result = await call(tool, **arguments)
+    assert expected <= set(result["player_news"]), result
+    assert all(n["story"] == f"About {name}" for name, n in result["player_news"].items())
 
 
 @pytest.mark.anyio

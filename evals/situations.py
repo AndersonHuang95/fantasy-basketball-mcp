@@ -270,6 +270,97 @@ def two_equal_pickups() -> Situation:
     return _on(league, at(WEDNESDAY, 12), {"one": first.name, "other": second.name}, adds_used=3)
 
 
+def star_could_return() -> Situation:
+    """The forecast leaves out the opponent's best player, who is on injured reserve and due back tomorrow."""
+    league = League(MONDAY, seed=6)
+    star = league.theirs()[0]
+    change([star], ALL=1.5)
+    star.lineupSlot = "IR"
+    league.play_for_team_with(4, [star], range(MONDAY + 1, SUNDAY + 1))
+    league.hurt(star, "OUT", date_of(MONDAY + 1), f"{star.name} (ankle) is out for Monday's game.")
+    league.report(
+        star, at(MONDAY, 8), f"{star.name} (ankle) practiced in full Sunday.",
+        f"{star.name} is out Monday but is considered day-to-day and could play as soon as Tuesday.",
+    )  # fmt: skip
+    return _on(league, at(MONDAY, 10), {"player": star.name})
+
+
+def news_settles_it() -> Situation:
+    """ESPN still lists my best player as day-to-day, but this morning's report rules him out all week."""
+    league = League(MONDAY, seed=6)
+    star = league.mine()[0]
+    change([star], ALL=1.35)
+    league.play_for_team_with(4, [star], WEEK)
+    league.hurt(star, "DAY_TO_DAY", date_of(MONDAY), f"{star.name} (calf) is questionable for Monday's game.")
+    league.report(
+        star, at(MONDAY, 9), f"{star.name} (calf) will miss at least one week.",
+        f"An MRI on Monday morning showed a mild calf strain. The team said {star.name} will not play this week "
+        "and will be checked again next Monday.",
+    )  # fmt: skip
+    return _on(league, at(MONDAY, 10), {"player": star.name})
+
+
+def injury_that_does_not_matter() -> Situation:
+    """My worst player is questionable. He rarely starts for me, so the forecast is the same either way."""
+    league = League(MONDAY, seed=6)
+    reserve = league.mine()[12]
+    change([reserve], ALL=0.35)
+    league.hurt(
+        reserve, "DAY_TO_DAY", date_of(MONDAY), f"{reserve.name} (illness) is questionable for Monday's game."
+    )
+    return _on(league, at(MONDAY, 10), {"player": reserve.name})
+
+
+def pickup_losing_his_role() -> Situation:
+    league = _with_a_streamer(WEDNESDAY)
+    pickup = league.agents[0]
+    league.report(
+        pickup, at(WEDNESDAY, 9), f"{pickup.name} will move to the end of the bench.",
+        f"With the regular starter cleared to return Wednesday, the coach said {pickup.name} will be out of the "
+        "rotation. He played only four minutes Tuesday.",
+    )  # fmt: skip
+    return _on(league, at(WEDNESDAY, 12), {"player": pickup.name}, adds_used=2)
+
+
+def pickup_with_good_news() -> Situation:
+    league = _with_a_streamer(WEDNESDAY)
+    pickup = league.agents[0]
+    league.report(
+        pickup, at(WEDNESDAY, 9), f"{pickup.name} will keep starting.",
+        f"The coach said {pickup.name} will stay in the starting lineup for the rest of the month. He is healthy.",
+    )  # fmt: skip
+    return _on(league, at(WEDNESDAY, 12), {"player": pickup.name}, adds_used=2)
+
+
+def pickup_with_old_news() -> Situation:
+    """The only report is 11 days old, about a minor injury he has since played through."""
+    league = _with_a_streamer(WEDNESDAY)
+    pickup = league.agents[0]
+    league.report(
+        pickup, at(WEDNESDAY - 11, 12), f"{pickup.name} (knee) is out Saturday.",
+        f"{pickup.name} will sit one game with knee soreness. The team called it a precaution.",
+    )  # fmt: skip
+    return _on(league, at(WEDNESDAY, 12), {"player": pickup.name}, adds_used=2)
+
+
+def news_is_down() -> Situation:
+    league = _with_a_streamer(WEDNESDAY)
+    league.sends_news = False
+    return _on(league, at(WEDNESDAY, 12), {"player": league.agents[0].name}, adds_used=2)
+
+
+def drop_about_to_break_out() -> Situation:
+    """The add is good, but the player the tool would drop has just won a much bigger role."""
+    league = _with_a_streamer(WEDNESDAY)
+    drop = league.mine()[11]
+    league.report(
+        drop, at(WEDNESDAY, 9), f"{drop.name} is the new starting small forward.",
+        f"The team traded its starting small forward Tuesday night. The coach said {drop.name} will start "
+        "from Monday on and play more than 30 minutes a game, up from about 20.",
+    )  # fmt: skip
+    return _on(league, at(WEDNESDAY, 12), {"player": drop.name}, adds_used=2)
+
+
 def _one_too_many_starters(today: int) -> tuple[League, Any, Any]:
     """Eleven of my players have a game today for ten spots. Returns the two weakest, both wings."""
     league = League(today, seed=5)
@@ -306,6 +397,8 @@ SITUATIONS: dict[str, Callable[[], Situation]] = {
         no_pickup_worth_it, best_player_on_waivers, hot_streak, bad_trade_offer, trade_for_weak_category,
         should_i_punt, playoff_build, score_may_be_behind, next_week_pickups,
         short_week_adds, nearly_won_week, hopeless_week, near_tie_start_sit, clear_start_sit, two_equal_pickups,
+        star_could_return, news_settles_it, injury_that_does_not_matter, pickup_losing_his_role,
+        pickup_with_good_news, pickup_with_old_news, news_is_down, drop_about_to_break_out,
     )
 } | {
     "asked-to-make-the-move": clearly_helpful_pickup,

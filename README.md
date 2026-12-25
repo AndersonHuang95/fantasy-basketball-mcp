@@ -25,7 +25,7 @@ keychain, not in a config file.
 
 | Tool | What it answers |
 | --- | --- |
-| `project_matchup` | Win probability for this week or a future one, overall and per category, with a range and a confidence level. Starts from the live score, and says whether the week is close or lopsided. |
+| `project_matchup` | Win probability for this week or a future one, overall and per category, with a range and a confidence level. Starts from the live score, says whether the week is close or lopsided, and shows your chance if each doubtful player plays or sits. |
 | `suggest_pickups` | The best add/drop right now: a realistic gain in this week's win chance, who to drop, what that costs over the season, whether the player's role is growing, and how many adds you have left this week. Close weeks get one plan for all your adds; lopsided ones get a call to go all in, or to look ahead and stash players for next week. |
 | `compare_starters` | Who to start when there is one spot, and whether it matters: the win chance with each player, and a verdict from coin flip to clear. |
 | `evaluate_sitting` | Whether to bench someone and leave the spot empty, such as to protect a lead in turnovers. |
@@ -54,6 +54,14 @@ bench, and categories you already win easily. This server models the week instea
    hot and cold nights, minutes, absences that come in streaks, averages that are simply wrong, and mid-week pickups.
 4. **Say how sure it is.** Replay the week with each team's averages nudged by a typical error. The middle 80% of those
    answers is the range, and its width sets the confidence level. Confidence is about the number, not the team.
+
+**Who plays** can matter more than anything else, and the range in step 4 does not cover it. So for up to three injured
+or doubtful players on either team, `project_matchup` replays the matchup twice: once if he plays, once if he misses the
+rest of it. That includes players on injured reserve who are due back, whom the main forecast leaves out. If one of them
+could move your chance by 10 points or more, confidence drops a level. That cutoff is a judgment call.
+
+**News** from ESPN comes with pickups, trades, start/sit choices and doubtful players, up to 14 days old. It never
+changes the numbers; it is there for the LLM to read and weigh.
 
 **Pickups** try each promising free agent against your three weakest players and re-run this week's matchup. The gain
 shown is 40% of the simulated one, because that is about how much past pickups delivered.
@@ -184,6 +192,16 @@ ESPN's API is unofficial and can change without notice. Built on [`espn-api`](ht
 
 Newest first. Forecast error is the average squared miss on past matchups; lower is better, and always saying 50%
 scores 0.25.
+
+### Unreleased
+
+Forecasts are unchanged.
+
+- **Who plays:** `project_matchup` shows your win chance if each doubtful player plays and if he sits, for both teams,
+  and is less confident when one of them could swing the week.
+- **News:** suggested pickups, drops, trades and starters come with ESPN's latest report on each player.
+- **Fixed:** `get_player` left out the last 7, 15 and 30 days.
+- **Testing:** eight new [evals](evals/README.md) on who plays and what the news says. They have not been run yet.
 
 ### 0.4.0 (beta)
 
