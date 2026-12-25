@@ -12,6 +12,7 @@ An MCP server that reads an ESPN league, projects each team's week, and simulate
 | Who should I start or sit, and does it matter? | `start_sit.py` |
 | Is this week close, won or lost, and what should I do about it? | `strategy.py` |
 | Which moves work best together? Who is worth stashing for next week? | `gameplan.py` |
+| Which day should I make each move? | `week_plan.py`, searched by `schedule.py` |
 | Why did a player's minutes change? | `roles.py` |
 | How is a trade judged, or found? | `trade_tools.py` |
 | When is an injured player back? Who has games left? | `outlook.py`, using ESPN's report from `injuries.py` |
@@ -60,6 +61,9 @@ The other decision tools are variations:
 - `project_matchup` compares two teams directly and starts from the live score.
 - `suggest_pickups` does that once per add/drop. It shortlists about 15 players, pairs each with the 3 weakest on the
   roster, and uses `SeasonModel` for the cost of keeping the swap.
+- `plan_week` spreads the adds left over the week. A roster spot is a list of players and the day each one arrives, and
+  only games in between count. `schedule.py` adds the best move, then the best one given that, screening every option with
+  400 simulations and the last 8 with 2,000. The backtest runs the same code.
 - `find_trades` scores every 1-for-1 and 2-for-2 deal with the quick estimate in `trade_search.py`, then gives the best
   14 the full simulation.
 

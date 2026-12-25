@@ -27,6 +27,7 @@ keychain, not in a config file.
 | --- | --- |
 | `project_matchup` | Win probability for this week or a future one, overall and per category, with a range and a confidence level. Starts from the live score, says whether the week is close or lopsided, and shows your chance if each doubtful player plays or sits. |
 | `suggest_pickups` | The best add/drop right now: a realistic gain in this week's win chance, who to drop, what that costs over the season, whether the player's role is growing, and how many adds you have left this week. Close weeks get one plan for all your adds; lopsided ones get a call to go all in, or to look ahead and stash players for next week. |
+| `plan_week` | A schedule of pickups for the week: who to add on which day, who to drop, when each move can be made, and a backup if someone is taken. Also shows a version that reuses one roster spot, and what losing the dropped players would cost later. |
 | `morning_brief` | What changed since yesterday, and what to do today: how your win chance moved, who is newly hurt or back on both teams, anyone with a game on your bench, and a pickup if one is worth it. Often that is "nothing to do". |
 | `compare_starters` | Who to start when there is one spot, and whether it matters: the win chance with each player, and a verdict from coin flip to clear. |
 | `evaluate_sitting` | Whether to bench someone and leave the spot empty, such as to protect a lead in turnovers. |
@@ -141,6 +142,13 @@ alone. As many adds spent on the hottest players changed it by -1.5 and -4.7.
 So a plan of small moves is recommended when its total passes the bar. Be careful with the middle row: those plans gained 9
 to 10 points a season in 2019 to 2022, but between -5 and +1.5 since, and totals just over the bar gained +2.6 (±5.8).
 
+**Pickups spread over the week.** In 1,550 close weeks, planning from the first day with up to four adds, the schedule from
+`plan_week` changed the win rate by +8.2 points (±2.0), against +3.6 (±2.0) for making every move on day one. Reusing one
+roster spot gained +4.5 (±1.6). About one planned player a week was taken by another team first, and the rest of the week was
+planned again. This scores only the week itself, so the tool warns when the players dropped would cost a typical later
+week more than the schedule gains, and then prefers the one-spot version if that is worth making. That preference has not
+been backtested.
+
 **Do pickups matter at all?** In the same league, the pickups managers really made over five seasons raised their
 win rate from 40% to 50% in the weeks they made them, mostly through extra starts rather than clever picks. See
 [the study](https://github.com/AndersonHuang95/fantasy-basketball-mcp/blob/main/backtest/README.md#do-pickups-really-matter).
@@ -153,6 +161,8 @@ To check this on your own league, see [backtest/](https://github.com/AndersonHua
 
 ### Limitations
 
+- `plan_week` was tested only from the first day of close weeks. It leaves out players on waivers, does not remember its
+  last plan, and cannot tell you when a player in it is taken; ask again.
 - Trades are judged against an average opponent, not your remaining schedule. Real opponents moved a season by only about
   0.2 wins in testing.
 - `find_trades` covers 1-for-1 and 2-for-2 deals between healthy players.
@@ -218,6 +228,8 @@ scores 0.25.
 
 Forecasts are unchanged.
 
+- **Planning a week:** the new `plan_week` gives a schedule of pickups by day, with a deadline and a backup for each. On past
+  weeks, spreading adds over the week beat making them all on day one. See [How accurate is it?](#how-accurate-is-it).
 - **Who plays:** `project_matchup` shows your win chance if each doubtful player plays and if he sits, for both teams,
   and is less confident when one of them could swing the week. The headline names anyone who could.
 - **News:** suggested pickups, drops, trades and starters come with ESPN's latest report on each player, and say who was
@@ -229,7 +241,7 @@ Forecasts are unchanged.
 - **Fixed:** the server's instructions were longer than Claude Code allows, so it dropped the last ones, including to
   always give the range and confidence level.
 - **Testing:** eight new [evals](evals/README.md) on who plays and what the news says. They prompted the headline, `avoid`
-  and the shorter instructions above. Others cover small moves that add up and the morning brief.
+  and the shorter instructions above. Others cover small moves that add up, the morning brief and planning a week.
 - **Tested:** plans of several pickups helped in past seasons, even when no single move was big enough. See
   [How accurate is it?](#how-accurate-is-it).
 

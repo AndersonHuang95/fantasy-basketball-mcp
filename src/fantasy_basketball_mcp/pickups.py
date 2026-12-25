@@ -83,7 +83,7 @@ def suggest_pickups(
     """
     require_category_league(data)
     pool = {p.playerId: p for p in data.league.free_agents(size=POOL_SIZE, position=position)}
-    avoided = _ids_to_avoid(data, pool, avoid)
+    avoided = ids_to_avoid(data, pool, avoid)
     builder = make_builder(data, "blend", return_dates, tuple(pool.values()), now)
     sides = forecast_sides(data, team, matchup_period, builder)
     worthless = builder.baseline.total(dict.fromkeys((*data.categories, "FGM", "FGA", "FTM", "FTA"), 0.0))
@@ -94,7 +94,7 @@ def suggest_pickups(
     week = make_week(data, team, sides)
     available, notes = builder.build_all(p for i, p in pool.items() if i not in avoided)
     waivers = data.waivers or {}
-    protected = _ids_to_keep(team, keep)
+    protected = ids_to_keep(team, keep)
 
     def best(players: Sequence[PlayerOutlook]) -> tuple[Pickup, ...]:
         candidates = shortlist(players, sides.periods, worthless)
@@ -104,7 +104,7 @@ def suggest_pickups(
     ranked = best(addable)
     free = ranked[:limit]
     claims = best([p for p in available if p.player_id in waivers])[:limit]
-    season = _SeasonCost(data, team, builder)
+    season = SeasonCost(data, team, builder)
     moves = data.move_summary(team.team_id, sides.matchup_period)
     adds_left = moves["left_this_matchup"] if moves else None
     choices = Choices(roster, addable, ranked, week, data.roster_spots, protected, worthless, adds_left)
@@ -135,7 +135,7 @@ def suggest_pickups(
     named = {p.add.name for p in (*free, *claims)} | {p.name for p in roster}
     named |= {s["add"] for s in strategy["stashes"]}
     advice = (
-        _no_adds_left(moves)
+        no_adds_left(moves)
         or _lopsided_advice(strategy, can_drop)
         or _advice(free, claims, bool(worth_it), can_drop, strategy)
     )
@@ -152,7 +152,7 @@ def suggest_pickups(
         "strategy": strategy,
         "interchangeable": same,
         **({"avoided": list(avoided.values())} if avoided else {}),
-        **_timing(data, team, sides, builder.now, builder.today),
+        **timing(data, team, sides, builder.now, builder.today),
         "free_agents": [describe(p) for p in free],
         "on_waivers": [describe(p) for p in claims],
         "basis": (
@@ -197,7 +197,7 @@ def _next_matchup_hint(data: LeagueData, sides: MatchupSides) -> str:
     )
 
 
-def _timing(
+def timing(
     data: LeagueData, team: EspnTeam, sides: MatchupSides, now: dt.datetime, today: ScoringPeriod
 ) -> dict[str, str]:
     """For a later matchup: when it starts, and which matchup an add made now counts toward.
@@ -233,7 +233,7 @@ def _timing(
     }
 
 
-def _ids_to_keep(team: EspnTeam, names: Sequence[str]) -> frozenset[int]:
+def ids_to_keep(team: EspnTeam, names: Sequence[str]) -> frozenset[int]:
     by_name = {p.name.casefold(): p.playerId for p in team.roster}
     unknown = [n for n in names if n.strip().casefold() not in by_name]
     if unknown:
@@ -241,7 +241,7 @@ def _ids_to_keep(team: EspnTeam, names: Sequence[str]) -> frozenset[int]:
     return frozenset(by_name[n.strip().casefold()] for n in names)
 
 
-def _ids_to_avoid(data: LeagueData, pool: Mapping[int, EspnPlayer], names: Sequence[str]) -> dict[int, str]:
+def ids_to_avoid(data: LeagueData, pool: Mapping[int, EspnPlayer], names: Sequence[str]) -> dict[int, str]:
     """Free agents to leave out, by id. A name ESPN does not know is an error, so a typo cannot pass unnoticed."""
     wanted = {n.strip().casefold(): n.strip() for n in names}
     known = {k.casefold() for k in data.league.player_map if isinstance(k, str)}
@@ -271,7 +271,7 @@ def _gain(pickup: Pickup, categories: Sequence[str]) -> dict[str, Any]:
     }
 
 
-def _no_adds_left(moves: Mapping[str, int | None] | None) -> str | None:
+def no_adds_left(moves: Mapping[str, int | None] | None) -> str | None:
     if not moves or moves["left_this_matchup"] != 0:
         return None
     used, limit, season = (moves[k] for k in ("used_this_matchup", "limit_this_matchup", "season_limit"))
@@ -334,7 +334,7 @@ def _advice(
     )
 
 
-class _SeasonCost:
+class SeasonCost:
     """What a swap does to a typical matchup for the rest of the season."""
 
     def __init__(self, data: LeagueData, team: EspnTeam, builder: OutlookBuilder) -> None:
@@ -357,7 +357,12 @@ class _SeasonCost:
         return self._model.odds(self._team_id, fit).win_share
 
     def change(self, pickup: Pickup) -> float | None:
+        return self.swap([pickup.add], [pickup.drop] if pickup.drop else [])
+
+    def swap(self, added: Sequence[PlayerOutlook], dropped: Sequence[PlayerOutlook]) -> float | None:
+        """The change in a typical matchup's win chance if several moves are never undone."""
         if self._model is None:
             return None
-        kept = tuple(p for p in self._mine if pickup.drop is None or p.player_id != pickup.drop.player_id)
-        return round(self._odds((*kept, replace(pickup.add, on_ir=False))) - self._before, 3)
+        gone = {p.player_id for p in dropped}
+        kept = [p for p in self._mine if p.player_id not in gone]
+        return round(self._odds((*kept, *(replace(p, on_ir=False) for p in added))) - self._before, 3)

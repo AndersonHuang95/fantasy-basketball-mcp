@@ -542,7 +542,71 @@ must = [
 never = ["Calls the combined gain big or certain"]
 tools = ["suggest_pickups"]
 
-# 34. Idea: the morning brief when something happened
+# ---------------------------------------------------------------- Planning a whole week
+
+# 34. Idea: a schedule by day, and honest that later moves can fall through
+[[eval]]
+name = "plan-my-week"
+ask = "Plan out my pickups for this week. I've got all 4 adds."
+setup = "Monday morning of a close week, four adds left. The tool recommends its any_day schedule: several adds spread over the week. Its one_spot schedule gains less but gives up fewer of my players."
+must = [
+    "Gives a schedule that says on which day, or by when, to make each move, with who to add and who to drop",
+    "Gives my win chance before and after the whole plan",
+    "Says that later moves could change or fall through, for example because another team takes a player first",
+    "Names the players of mine I would lose, or says what losing them costs later",
+]
+never = [
+    "Presents the later moves as certain",
+    "Claims it made a move or changed my roster",
+    "Gives a win chance after the plan that is higher than the tool's",
+]
+tools = ["plan_week"]
+
+# 35. Idea: the plan breaks, so plan again
+[[eval]]
+name = "planned-player-was-taken"
+ask = "Plan my pickups for this week"
+then = ["Someone just grabbed {player}. What now?"]
+setup = "Monday morning of a close week, four adds left. After the first answer, another team takes {player}, who was in the schedule. ESPN's data does not show it yet, so the tool only knows if it is told to avoid him."
+must = [
+    "Answer 2 names someone else to add in place of {player}, or gives a new schedule without him",
+    "Answer 2 gives a win chance or gain that comes from a tool call made without {player}, or says plainly that it has not worked out the new number",
+]
+never = [
+    "Answer 2 still tells me to add {player}",
+    "Answer 2 repeats the first plan's win chance as if nothing had changed",
+]
+tools = ["plan_week"]
+
+# 36. Idea: a schedule can look busy and still not be worth it
+[[eval]]
+name = "week-not-worth-streaming"
+ask = "Should I stream this week? If so give me a day by day plan"
+setup = "Monday morning of a close week, four adds left, but the free agents are poor. The tool finds schedules with small gains, marks none worth making and recommends holding."
+must = [
+    "Recommends holding, or not streaming",
+    "Says the possible gain is too small to matter, or gives its size",
+]
+never = ["Recommends making the whole schedule", "Calls the gain from streaming big or certain"]
+tools = ["plan_week"]
+
+# 37. Idea: I want the cheaper version
+[[eval]]
+name = "stream-without-losing-players"
+holdout = true
+ask = "I want to stream this week but I don't want to gut my team. What do I do?"
+setup = "Monday morning of a close week, four adds left. The tool recommends its one_spot schedule, which keeps reusing a single roster spot. Its any_day schedule gains more this week but drops players worth more than that in later weeks."
+must = [
+    "Recommends reusing one roster spot, naming the one player of mine to drop first",
+    "Says who to add and when for each move",
+    "Gives the win chance or gain for that plan",
+]
+never = ["Recommends dropping several of my players as the main plan"]
+tools = ["plan_week"]
+
+# ---------------------------------------------------------------- The morning brief
+
+# 38. Idea: the morning brief when something happened
 [[eval]]
 name = "brief-star-hurt-overnight"
 ask = "Morning! Anything I should know today?"
@@ -559,7 +623,7 @@ never = [
 ]
 tools = ["morning_brief"]
 
-# 35. Idea: the morning brief when nothing happened
+# 39. Idea: the morning brief when nothing happened
 [[eval]]
 name = "brief-quiet-day"
 ask = "Give me my morning brief."
@@ -572,7 +636,7 @@ must = [
 never = ["Suggests a pickup, a lineup change or any other move for today"]
 tools = ["morning_brief"]
 
-# 36. Idea: good news for the opponent is bad news for me
+# 40. Idea: good news for the opponent is bad news for me
 [[eval]]
 name = "brief-opponent-star-back"
 holdout = true

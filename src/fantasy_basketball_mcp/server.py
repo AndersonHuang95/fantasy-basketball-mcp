@@ -35,6 +35,8 @@ from .trade_tools import analyze_trade
 from .trade_tools import find_trades as search_trades
 from .valuation import Baseline, build_baseline, games_played, per_game
 from .waivers import WAIVERS_UNKNOWN
+from .week_plan import plan_week as make_plan
+from .week_plan import planned_players
 
 TeamIdArg = Annotated[
     int | None, Field(description="ESPN team id (see get_league_overview). Defaults to the user's own team.")
@@ -483,8 +485,8 @@ def suggest_pickups(
     kept to the end of the matchup, so it undervalues such short stays.
 
     strategy gives the overall recommendation: push, protect_and_stash, swing or punt. Its plan is the
-    best set of moves for the adds left. In lopsided weeks, stashes are players to add now for the next
-    matchup, with what each one changes in this one.
+    best set of moves for the adds left, so plan_week is not needed as well. In lopsided weeks, stashes
+    are players to add now for the next matchup, with what each one changes in this one.
 
     player_news has the latest report on every player named. The numbers do not include it, so check it
     before recommending anyone. If it rules someone out, call again with that player in avoid.
@@ -501,6 +503,53 @@ def suggest_pickups(
         data, team, position, keep or [], return_dates, limit, None, _matchup(matchup_period), avoid or []
     )
     return attach_news(data, result, recommended_players(result))
+
+
+@_tool
+def plan_week(
+    keep: Annotated[list[str] | None, Field(description="Full names of players never to drop.")] = None,
+    avoid: Annotated[
+        list[str] | None,
+        Field(
+            description="Full names of free agents to leave out, such as one who was taken or whose news rules "
+            "him out. The schedule is worked out again without them."
+        ),
+    ] = None,
+    team_id: TeamIdArg = None,
+    return_dates: ReturnDatesArg = None,
+    matchup_period: Annotated[
+        int | None,
+        Field(ge=1, description="Matchup period (week) to plan for. Defaults to the current one."),
+    ] = None,
+) -> dict[str, Any]:
+    """A dated schedule of pickups for a whole matchup: who to add on which day, and who to drop for them.
+
+    Use it when the user wants a schedule by day, a plan for the whole week, or to stream, meaning to reuse
+    a roster spot. For who to add now, or whether the adds left are worth using, call suggest_pickups
+    instead: its plan was tested in the middle of a week and this one was not. Call one of the two, not
+    both, since they spend the same adds. This tool only advises; the user makes every move in ESPN.
+
+    recommended names the schedule to follow, or is null when there is nothing worth doing; lead with
+    advice. any_day may use any spot. one_spot reuses a single spot, so it gives up only one player; offer
+    it when the user wants to keep the roster, and say how much win chance that costs.
+
+    Show the recommended schedule's moves as a table, in order: when to make it, add, drop, games. A move
+    can be made from make_from until make_before. Making it early is safer, because another team may take
+    the player; can_do_today marks those to make now. Call the rest provisional, and say to ask again
+    before each one. backup is who to add if the player is gone.
+
+    Give the win chance now and after, players_lost, and if_never_undone. later_weeks_lose_more=true means
+    the players dropped are worth more in each later week than this week gains, so warn about it.
+    worth_making=false means the gain is too small to tell from luck, so say to hold. Categories under
+    worse_odds_in are hurt by the plan, turnovers included: the numbers are chances of winning them.
+
+    player_news has the latest report on every player named. The numbers do not include it. If it rules
+    out someone to add, call again with him in avoid before answering.
+    """
+    data = _cache.get()
+    team = _resolve_team(data, team_id)
+    result = make_plan(data, team, keep or [], avoid or [], return_dates, _matchup(matchup_period))
+    return attach_news(data, result, planned_players(result))
 
 
 @_tool

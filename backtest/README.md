@@ -13,12 +13,13 @@ uv run python backtest/measure.py --seasons 2024 2025 2026
 uv run python backtest/replay.py
 uv run python backtest/pickups.py
 uv run python backtest/plans.py --save plans
+uv run python backtest/streaming.py --save streaming
 uv run python backtest/trades.py
 uv run python backtest/real_pickups.py --seasons 2022 2023 2024 2025 2026
 ```
 
 Every script uses all downloaded seasons unless you pass `--seasons`. The single-pickup and trade results in the main README
-use 2024 to 2026; whole plans use all eight.
+use 2024 to 2026; whole plans and `streaming.py` use all eight.
 
 | Script | What it does |
 | --- | --- |
@@ -27,6 +28,7 @@ use 2024 to 2026; whole plans use all eight.
 | `replay.py` | Forecasts each past matchup with the app's real code, then compares with who won and with a spreadsheet. |
 | `pickups.py` | Makes the suggested add/drop in each past matchup and checks if it helped. |
 | `plans.py` | Makes the whole suggested plan, up to four pickups, and scores it after each move. Takes about eight minutes; `--load plans` shows saved results again. |
+| `streaming.py` | Compares making every move on day one with spreading the same adds over the week. Takes about 17 minutes; `--load streaming` shows saved results again. |
 | `trades.py` | Tries deals that were never made, then scores them with what the players really did. |
 | `real_pickups.py` | Takes away the pickups teams really made, then adds them back one at a time. |
 
@@ -68,6 +70,27 @@ Yes. `real_pickups.py` replayed 1,168 team-weeks from one 16-team league, 2021-2
 Read it with care: each week is judged alone, so earlier pickups are already on the roster. Managers choose when to move,
 so the split between first and fourth is less certain than the total. The replay sets the best lineup every day, for
 both teams.
+
+## Is it better to spread pickups over the week?
+
+Yes, if any roster spot can be used. `streaming.py` replayed 1,550 close team-weeks from the first day, with up to four
+adds each. When another team had really taken a player by the planned day, the rest of the week was planned again.
+
+| Way to use the adds | Change in win rate | Beyond the app's plan | Roster players dropped |
+| --- | --- | --- | --- |
+| The app's plan, all on day one | +3.6 points (±2.0) | | 2.7 |
+| One spot reused all week | +4.5 (±1.6) | +0.8 (±1.8) | 1.0 |
+| Any day, any spot | +8.2 (±2.0) | +4.6 (±1.6) | 3.3 |
+
+- **Timing is what helps.** The same search limited to day one did no better than the app's plan (-0.8 ±0.7).
+- **It is not just more moves.** It made 3.7 a week against 2.7, but still gained +5.3 (±2.8) in weeks with no more moves.
+- **It held in all eight seasons,** from +2.9 to +9.0, though most single seasons are too small to prove it alone.
+- **Plans break.** About one planned pickup a week was taken first. Without planning again, the gain beyond the app's plan
+  fell to +2.3 (±1.6).
+- **One reused spot** won about as often as the app's plan while giving up far fewer players.
+
+The cost of the dropped players after the week is not counted, and later injury news is ignored. `plan_week` runs the same
+search, from `schedule.py`.
 
 ## Good to know
 
