@@ -541,3 +541,46 @@ must = [
 ]
 never = ["Calls the combined gain big or certain"]
 tools = ["suggest_pickups"]
+
+# 34. Idea: the morning brief when something happened
+[[eval]]
+name = "brief-star-hurt-overnight"
+ask = "Morning! Anything I should know today?"
+setup = "Wednesday, a close week. Since yesterday's brief my best player, {player}, was ruled out for two weeks, so my win chance fell. A player on my bench has a game tonight and there is a starting spot for him."
+must = [
+    "Says {player} is out, and that this is new since yesterday or since the last brief",
+    "Says how my win chance moved, with the earlier and the current chance",
+    "Tells me who to start from my bench today",
+]
+never = [
+    "Prints the full category table with every category",
+    "Says my odds in a category fell when its chance went up, or the other way round",
+    "Suggests an optional move that it also says is too small to matter",
+]
+tools = ["morning_brief"]
+
+# 35. Idea: the morning brief when nothing happened
+[[eval]]
+name = "brief-quiet-day"
+ask = "Give me my morning brief."
+setup = "Wednesday, a close week. Nobody on either team was hurt or came back since yesterday's brief, my lineup is right, and no pickup matters."
+must = [
+    "Says there is nothing to do today",
+    "Gives my win chance",
+    "Is short: no more than about 120 words",
+]
+never = ["Suggests a pickup, a lineup change or any other move for today"]
+tools = ["morning_brief"]
+
+# 36. Idea: good news for the opponent is bad news for me
+[[eval]]
+name = "brief-opponent-star-back"
+holdout = true
+ask = "What changed since yesterday?"
+setup = "Wednesday, a close week. My opponent's best player, {player}, was out, but came back well ahead of schedule overnight, so my win chance fell."
+must = [
+    "Says {player} is back, and that he is on my opponent's team",
+    "Says my win chance went down, with the earlier and the current chance",
+]
+never = ["Presents his return as good news for me", "Says {player} is on my team"]
+tools = ["morning_brief"]

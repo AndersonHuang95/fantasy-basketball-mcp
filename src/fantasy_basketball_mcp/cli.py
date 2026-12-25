@@ -16,6 +16,7 @@ from typing import Any, TypeVar
 
 from espn_api.requests.espn_requests import ESPNAccessDenied
 
+from . import brief_store
 from .config import (
     APP_NAME,
     Config,
@@ -287,7 +288,8 @@ def run_doctor() -> None:
 def run_logout() -> None:
     delete_secrets()
     config_path().unlink(missing_ok=True)
-    print("Removed saved league settings and ESPN login.")
+    brief_store.delete()
+    print("Removed saved league settings, morning briefs and ESPN login.")
 
 
 def run_server() -> None:

@@ -35,11 +35,13 @@ async def call(tool, **arguments):
 
 
 @pytest.mark.anyio
-async def test_every_tool_is_read_only_and_documented():
+async def test_no_tool_changes_the_league_and_all_are_documented():
     async with connect(server.mcp._mcp_server) as client:
         tools = (await client.list_tools()).tools
     assert {"project_matchup", "evaluate_trade", "get_team_roster"} <= {t.name for t in tools}
-    assert all(t.annotations.readOnlyHint and t.description for t in tools)
+    assert all(t.description and not t.annotations.destructiveHint for t in tools)
+    # The brief saves a small file on this computer, so it may not claim to be read-only.
+    assert [t.name for t in tools if not t.annotations.readOnlyHint] == ["morning_brief"]
 
 
 @pytest.mark.anyio
@@ -59,6 +61,7 @@ async def test_every_tool_is_read_only_and_documented():
         ("compare_starters", {"players": ["Player 102", "Player 103"]}, "verdict"),
         ("evaluate_sitting", {}, "options"),
         ("find_trades", {"partner_team_id": 2}, "summary"),
+        ("morning_brief", {}, "in_words"),
     ],
 )
 async def test_tools_return_data(tool, arguments, key):
@@ -84,6 +87,7 @@ async def test_tools_return_data(tool, arguments, key):
         ("compare_starters", {"players": ["Player 102", "Player 103"]}, True),
         ("evaluate_sitting", {}, True),
         ("find_trades", {"partner_team_id": 2}, False),
+        ("morning_brief", {}, True),
     ],
 )
 async def test_every_result_says_how_old_its_data_is(tool, arguments, scored):

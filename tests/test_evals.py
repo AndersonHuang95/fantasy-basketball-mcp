@@ -435,3 +435,28 @@ def test_messages_wait_for_the_answer_before_them(tmp_path, monkeypatch):
         claude_cli.subprocess, "Popen", lambda _, **k: start([sys.executable, str(fake)], **k)
     )
     assert claude_cli.ask(["hi", "bye"], "model", "system").answers == ("0: hi", "1: bye")
+
+
+# --- The morning brief ---------------------------------------------------- #
+
+
+def test_brief_after_my_star_is_hurt(tool):
+    result, situation = tool("brief-star-hurt-overnight", "morning_brief")
+    star = situation.names["player"]
+    assert [(p["name"], p["change"]) for p in result["changes"]["my_players"]] == [(star, "newly_hurt")]
+    assert result["changes"]["win_chance"]["change"] <= -0.05
+    assert result["lineup"]["start"] and result["player_news"][star]
+
+
+def test_brief_on_a_quiet_day(tool):
+    result, _ = tool("brief-quiet-day", "morning_brief")
+    changes = result["changes"]
+    assert result["to_do"] == changes["my_players"] == changes["opponent_players"] == []
+    assert abs(changes["win_chance"]["change"]) < 0.05
+
+
+def test_brief_when_the_opponents_star_returns(tool):
+    result, situation = tool("brief-opponent-star-back", "morning_brief")
+    back = [(p["name"], p["change"]) for p in result["changes"]["opponent_players"]]
+    assert back == [(situation.names["player"], "back")]
+    assert result["changes"]["win_chance"]["change"] <= -0.05

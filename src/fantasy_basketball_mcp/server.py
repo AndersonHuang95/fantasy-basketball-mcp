@@ -17,6 +17,7 @@ from mcp.server.fastmcp import FastMCP
 from mcp.types import ToolAnnotations
 from pydantic import Field
 
+from . import brief
 from .analysis import as_of, category_profile, forecast_matchup, make_builder, require_category_league
 from .config import SETUP_HINT
 from .constants import COUNTING_CATS, NON_STARTING_SLOTS, RATIO_CATS, WINDOW_SUFFIX, Position, StatWindow
@@ -74,10 +75,14 @@ mcp = FastMCP(
 # FastMCP has no version argument and would report its own version instead.
 mcp._mcp_server.version = version("fantasy-basketball-mcp")
 READ_ONLY = ToolAnnotations(readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=True)
+# The brief changes nothing at ESPN, but it does save a file on this computer.
+SAVES_A_FILE = ToolAnnotations(
+    readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=True
+)
 _cache = LeagueCache()
 
 
-def _tool(fn: Callable[..., Any]) -> Callable[..., Any]:
+def _tool(fn: Callable[..., Any], annotations: ToolAnnotations = READ_ONLY) -> Callable[..., Any]:
     """Register a blocking function as a tool that runs in a worker thread.
 
     espn-api uses blocking HTTP; running it on the event loop would stall the
@@ -95,7 +100,7 @@ def _tool(fn: Callable[..., Any]) -> Callable[..., Any]:
         except requests.RequestException as exc:
             raise RuntimeError("Could not reach ESPN. Check your connection and try again.") from exc
 
-    return mcp.tool(annotations=READ_ONLY)(wrapper)
+    return mcp.tool(annotations=annotations)(wrapper)
 
 
 # --------------------------------------------------------------------------- #
@@ -308,6 +313,31 @@ def project_matchup(
         data, _resolve_team(data, team_id), _matchup(matchup_period), stat_window, return_dates
     )
     return attach_news(data, result, [p["name"] for p in result["availability"]["players"]])
+
+
+@functools.partial(_tool, annotations=SAVES_A_FILE)
+def morning_brief(team_id: TeamIdArg = None) -> dict[str, Any]:
+    """A short daily check-in: what changed since the last brief from an earlier day, and what to do today.
+
+    Use it for 'anything I should know today?', 'what changed?' and scheduled morning messages. It saves a small
+    file on the user's computer to compare with next time, and changes nothing at ESPN.
+
+    Keep the answer under 100 words, to read on a phone: no category table, and nothing about what did not change.
+    Give, in this order: the win chance with its range, its confidence and how it moved; who is newly hurt, back,
+    better or worse, on both teams; then to_do, word for word in meaning. If to_do is empty, say plainly that
+    there is nothing to do today, and do not suggest optional moves. Add a player from availability only if he
+    could swing the matchup, with the win chance if he plays and if he is out.
+
+    Call the other team the opponent, not only by its name. The tool does not measure why the chance moved: games
+    played since count too, so say what else changed, but never that one player accounts for the move.
+
+    player_news has the latest report on everyone named; the numbers do not include it. If it argues against a
+    pickup in to_do, say so, and call suggest_pickups with that player in avoid. since is null for the first
+    brief: say that changes will show from the next day on. If there is a warning, pass it on.
+    """
+    data = _cache.get()
+    result = brief.morning_brief(data, _resolve_team(data, team_id))
+    return attach_news(data, result, brief.people(result))
 
 
 @_tool

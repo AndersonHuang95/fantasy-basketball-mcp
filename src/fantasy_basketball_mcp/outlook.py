@@ -147,6 +147,12 @@ class OutlookBuilder:
             True,
         )
 
+    def tip_off_today(self, player: EspnPlayer) -> dt.datetime | None:
+        """When his NBA team plays today, or None."""
+        games = self.data.league.pro_schedule.get(_pro_team_id(player), {}).get(str(self.today), ())
+        start = min((g["date"] for g in games), default=None)
+        return None if start is None else dt.datetime.fromtimestamp(start / 1000, tz=dt.UTC)
+
     def _upcoming_games(self, player: EspnPlayer) -> frozenset[ScoringPeriod]:
         """Periods with a game that has not tipped off; earlier ones are already scored.
 
