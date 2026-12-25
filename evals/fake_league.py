@@ -130,6 +130,9 @@ class League(FakeLeague):
     def theirs(self) -> list[Player]:
         return self.teams[OPPONENT - 1].roster
 
+    def starting_spots(self) -> list[str]:
+        return [name for name, count in self.data(at(MONDAY, 0)).slot_counts.items() for _ in range(count)]
+
     def hurt(self, player: Player, status: str, back: dt.date, comment: str) -> None:
         player.injuryStatus = status
         self.injuries[player.playerId] = InjuryReport(back, comment)
