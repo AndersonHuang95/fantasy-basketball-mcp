@@ -14,49 +14,47 @@ Free, open source and read-only: it never changes your team.
 
 ### 1. "Plan out my pickups for this week."
 
-> Follow this schedule. It raises your win chance from **44% to 51%**.
+> Follow this schedule. It raises your win chance from **51% to 58%**.
 >
 > | When | Add | Drop | If he's taken |
 > | --- | --- | --- | --- |
-> | Today, before 7 PM ET | Owen Okafor | Dante Thornton | Terrence Okafor |
-> | Today, before 7 PM ET | Isaiah Novak | Viktor Novak | Andre Rourke |
-> | Wednesday | Kofi Rourke | Owen Okafor | Malik Bellamy |
-> | Saturday | Theo Castellan | Isaiah Novak | Owen Vance |
+> | Mon, Dec 29 | Moussa Diabate | Spencer Jones | Jalen Smith |
+> | Mon, Dec 29 | Bobby Portis | Kris Murray | |
+> | Tue, Dec 30 | Jordan Walsh | Dru Smith | |
+> | Fri, Jan 2 | Al Horford | Jordan Walsh | Jake LaRavia |
 >
-> It helps six categories and hurts turnovers. Only the first two moves are for today; check with me before the others.
+> It helps most in rebounds (47% to 82%), points (32% to 48%) and blocks (44% to 59%), and costs you a little in steals,
+> FT% and turnovers. Only the first two moves are for today; check with me before the others.
 
 **Why it matters:** in 1,550 close weeks from one league's past seasons, schedules like this raised the win rate by about 8
 points. Making every move on the first day raised it by about 4.
 
 ### 2. "Anything I should know today?"
 
-> Your win chance is **44%**. It was 62% yesterday.
->
-> **What changed:** Owen Castellan strained his hamstring and is out about two weeks.
->
-> **Do today:** start Marcus Delacroix. He is on your bench and has a game. Leaving the lineup as it is costs about 6 points.
->
-> **Pickups:** none are worth making.
+> **Nothing to do today.** You have an 86% chance to win this week (range 79% to 94%). None of your players has a game left
+> today, and no pickup would help enough to matter.
 
-**Why it matters:** it checks both rosters, your lineup and the wire, so you don't have to. On a quiet day it says there is
-nothing to do.
+**Why it matters:** it checks both rosters, your lineup and the wire, so you don't have to. From the second day on, it also
+says what changed overnight: who got hurt, who is back, and how far your chance moved.
 
 ### 3. "How's my matchup looking this week?"
 
-> You have an **83% chance to win**, but it depends on Isaiah Kessler, your opponent's injured star. If he plays, you drop to
-> **54%**. He practiced in full on Sunday and could return as soon as Tuesday.
+> You have a **79% chance to win** (range 68% to 88%, medium confidence), but watch Nikola Jokic, who is on your opponent's
+> injured reserve. He has missed 15 straight games. If he is back for all four this week, you drop to **63%**.
 
 **Why it matters:** one injury can matter more than everything else. You see how much rides on it, not just one
-confident number.
+confident number. Jokic did come back, that Friday.
 
-These are answers Claude gave about made-up test leagues, shortened and lightly edited. It can also settle start/sit calls, compare trades for
-both sides and find players to stash for next week.
+These are real numbers from one ESPN league, put into short answers. The first and third replay finished weeks of the
+2025-26 season, using only what was known on the Monday morning. The second is from December 25, 2026.
+
+It can also settle start/sit calls, compare trades for both sides and find players to stash for later weeks.
 
 ## Why this one
 
 - **Every move is measured in win chance,** not player rankings, using your league's categories, lineup slots and add limit.
-- **It is tested, and shows its work.** Pickup gains are cut to 40% of what the simulation says, because that is about how
-  much past pickups delivered.
+- **It is tested, and doesn't oversell.** If the simulation says a pickup adds 10 points to your win chance, it tells you 4,
+  because past pickups delivered only about 40% of what was simulated.
 - **It will tell you to do nothing.** Small gains are called small, and close calls are called coin flips.
 - **Your login stays yours.** It runs on your computer, ESPN cookies go only to ESPN, and Claude never sees them.
 
